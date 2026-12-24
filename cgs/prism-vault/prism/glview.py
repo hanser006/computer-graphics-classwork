@@ -141,13 +141,28 @@ class GLView:
             ww, wh = glfw.get_window_size(self.win)
             return (x * fb.w / max(1, ww), y * fb.h / max(1, wh))
 
+        def _safe(fn):
+            """GLFW invokes callbacks across the C boundary; an uncaught Python
+            exception there terminates the process without a traceback."""
+            def wrapped(*args):
+                try:
+                    return fn(*args)
+                except Exception:
+                    import sys, traceback
+                    traceback.print_exc(file=sys.stderr)
+                    sys.stderr.flush()
+            return wrapped
+
+        @_safe
         def on_key(_win, key, _scancode, action, mods):
             game.on_key(key, action, mods)
 
+        @_safe
         def on_cursor(_win, x, y):
             fx, fy = to_fb(x, y)
             game.on_mouse_move(fx, fy)
 
+        @_safe
         def on_mouse(_win, button, action, _mods):
             if button == glfw.MOUSE_BUTTON_LEFT and action == glfw.PRESS:
                 x, y = glfw.get_cursor_pos(self.win)
@@ -161,7 +176,6 @@ class GLView:
     # ------------------------------------------------------------------ frame
     def present(self, fb, swap: bool = True) -> None:
         glfw.make_context_current(self.win)
-        glfw.poll_events()
         data = np.ascontiguousarray(fb.px, dtype=np.uint8)
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
         glActiveTexture(GL_TEXTURE0)
@@ -200,9 +214,18 @@ class GLView:
             now = time.perf_counter()
             dt = now - last
             last = now
-            game.update(dt)
-            game.render(fb)
-            self.present(fb)
+            try:
+                game.update(dt)
+                game.render(fb)
+                self.present(fb)
+            except Exception:
+                import sys, traceback
+                traceback.print_exc(file=sys.stderr)
+                sys.stderr.flush()
+                # Keep the window alive on a single bad frame instead of dying.
+                # Reset the mode to a known-good state so repeated crashes stop.
+                if game.mode == "blueprint":
+                    game.mode = "halftone"
         self.close()
 
     def close(self) -> None:

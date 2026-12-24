@@ -273,14 +273,20 @@ class Framebuffer:
             self.px[y, x] = color
 
     def blend_pixel(self, x: int, y: int, color: Color, alpha: float = 1.0) -> None:
+        x, y = int(x), int(y)
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
+        try:
+            vals = list(color)[:3]
+        except TypeError:
+            vals = [color] * 3
+        c = np.array([int(v) & 0xFF for v in (vals + [0, 0, 0])[:3]], dtype=np.float32)
         if alpha >= 0.999:
-            self.px[y, x] = color
+            self.px[y, x] = c.astype(np.uint8)
             return
         a = max(0.0, min(1.0, alpha))
         old = self.px[y, x].astype(np.float32)
-        self.px[y, x] = (old * (1.0 - a) + np.asarray(color, dtype=np.float32) * a + 0.5).astype(np.uint8)
+        self.px[y, x] = (old * (1.0 - a) + c * a + 0.5).astype(np.uint8)
 
     # -- spans / rectangles ------------------------------------------------
     def hline(self, xa: int, xb: int, y: int, color: Color, alpha: float = 1.0) -> None:
@@ -342,6 +348,14 @@ class Framebuffer:
                 self.fill_circle(ix1, iy1, r, color, alpha)
 
     def _bresenham(self, x0: int, y0: int, x1: int, y1: int, color: Color, alpha: float) -> None:
+        x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+        # Normalize color to exactly 3 uint8-safe channels; malformed colors
+        # must never reach numpy indexing/assignment.
+        try:
+            vals = list(color)[:3]
+        except TypeError:
+            vals = [color] * 3
+        c = tuple(int(v) & 0xFF for v in (vals + [0, 0, 0])[:3])
         dx = abs(x1 - x0)
         dy = -abs(y1 - y0)
         sx = 1 if x0 < x1 else -1
@@ -352,7 +366,7 @@ class Framebuffer:
         if alpha >= 0.999:
             while True:
                 if 0 <= x0 < w and 0 <= y0 < h:
-                    px[y0, x0] = color
+                    px[y0, x0] = c
                     self.line_pixels += 1
                 if x0 == x1 and y0 == y1:
                     break
