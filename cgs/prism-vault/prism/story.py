@@ -637,9 +637,13 @@ def build_story(fb: Framebuffer, page: StoryPage, index: int, total: int, mode: 
     ax, ay, aw, ah = ART_RECT
     draw_panel(fb, ax, ay, aw, ah, fill=(13, 15, 32), border=accent, cut=20, alpha=1.0, shadow=True, accent=True)
     ix, iy, iw, ih = ax + 8, ay + 8, aw - 16, ah - 16
-    inner = Framebuffer(iw, ih, (12, 12, 28))
+    inner = Framebuffer(iw, ih, (12, 12, 28), scale=fb.scale)
     _ART[page.art](inner, 0, 0, iw, ih)
-    fb.px[iy:iy + ih, ix:ix + iw] = inner.px
+    py0, py1 = fb._c(iy), fb._c(iy + ih)
+    px0, px1 = fb._c(ix), fb._c(ix + iw)
+    hh = min(py1 - py0, inner.h)
+    ww = min(px1 - px0, inner.w)
+    fb.px[py0:py0 + hh, px0:px0 + ww] = inner.px[:hh, :ww]
     fb.polygon_outline(chamfer_pts(ax + 6, ay + 6, aw - 12, ah - 12, 15), accent, width=1, closed=True, alpha=0.35, caps=False)
     draw_text(fb, ax + aw // 2, ay + ah + 10, page.caption, DIMTXT, scale=2, align="center")
 

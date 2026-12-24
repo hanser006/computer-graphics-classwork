@@ -9,11 +9,19 @@
 
 ```bash
 pip install -r requirements.txt
-python main.py            # 打开游戏窗口（Windows 也可以双击 play.bat）
-python main.py --gl-test  # 无窗口渲染一帧 → OpenGL 回读校验 → 保存 docs/screenshots/gl_live.png
+python main.py                    # 打开游戏窗口（默认 960x600 或 1280x800，Windows 也可双击 play.bat）
+python main.py --res 1920x1200    # 以指定预设分辨率启动（固定大小窗口）
+python main.py --fullscreen       # 全屏启动
+python main.py --gl-test          # 无窗口渲染一帧 → OpenGL 回读校验 → 保存 docs/screenshots/gl_live.png
 python -m unittest discover -s tests   # 51 项自动化测试
 python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的全部截图
 ```
+
+**窗口与分辨率**：逻辑画布固定 1280×800，但所有绘制按所选分辨率**真实重新光栅化**（不是拉伸放大），分辨率越高线条、圆、扫描线、文字越清晰。窗口与帧缓冲 1:1 显示，支持「固定大小」与「全屏」两态，预设档位自动限制在显示器工作区内（不越界）：
+
+| 预设分辨率 | 渲染倍率 | 说明 |
+|---|---|---|
+| `960x600` / `1280x800` / `1536x960` / `1920x1200` | 0.75× / 1.0× / 1.2× / 1.5× | 启动用 `--res WxH`；游戏内点「显示设置」按钮选档；`F2` 循环切换，`F11` 或右上角最大化按钮切全屏 |
 
 环境：Python 3.10+、numpy、Pillow、PyOpenGL、glfw；需要支持 OpenGL 3.3 Core 的显卡驱动。
 
@@ -34,6 +42,8 @@ python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的�
 | `TAB` | 半调模式 ↔ 蓝图模式 |
 | `H` | 提示（房间标注 + 弹窗内精确提示） |
 | `F1` | 生存手册（目标、操作、渲染管线） |
+| `F2` | 循环切换预设分辨率 |
+| `F11` | 全屏 ↔ 固定大小窗口 |
 | `R` | 重开本局 |
 | 核心弹窗 | `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚（每步 15°） |
 | 光路弹窗 | `1` `2` `3` 翻转镜面 A/B/C |

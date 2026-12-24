@@ -251,15 +251,33 @@ def _vignette_mask(w: int, h: int, power: float) -> np.ndarray:
 # Framebuffer
 # ---------------------------------------------------------------------------
 class Framebuffer:
-    """RGB8 framebuffer with software primitives.  Row 0 is the top row."""
+    """RGB8 framebuffer with software primitives.  Row 0 is the top row.
 
-    def __init__(self, width: int, height: int, bg: Color = (0, 0, 0)):
-        self.w = int(width)
-        self.h = int(height)
+    All public drawing methods take *logical* coordinates (default 1280x800
+    design space).  The physical pixel buffer is ``logical_size * scale`` so
+    higher resolutions re-rasterize every primitive at real pixel density
+    instead of stretching a low-resolution image.
+    """
+
+    GLOBAL_SCALE = 1.0
+
+    @classmethod
+    def set_global_scale(cls, scale: float) -> None:
+        cls.GLOBAL_SCALE = max(0.5, float(scale))
+
+    def __init__(self, width: int, height: int, bg: Color = (0, 0, 0), scale: float | None = None):
+        self.scale = self.GLOBAL_SCALE if scale is None else float(scale)
+        self.lw, self.lh = int(width), int(height)  # logical design size
+        self.w = max(1, int(round(width * self.scale)))   # physical pixels
+        self.h = max(1, int(round(height * self.scale)))
         self.px = np.empty((self.h, self.w, 3), dtype=np.uint8)
         self.px[:] = bg
         self.fill_pixels = 0
         self.line_pixels = 0
+
+    def _c(self, v: float) -> int:
+        """Logical coordinate -> physical pixel."""
+        return int(round(v * self.scale))
 
     # -- basic pixel access -------------------------------------------------
     def clear(self, color: Color) -> None:
@@ -268,12 +286,17 @@ class Framebuffer:
     def copy_from(self, other: "Framebuffer") -> None:
         np.copyto(self.px, other.px)
 
-    def set_pixel(self, x: int, y: int, color: Color) -> None:
+    def set_pixel(self, x: float, y: float, color: Color) -> None:
+        self._set_pixel(self._c(x), self._c(y), color)
+
+    def _set_pixel(self, x: int, y: int, color: Color) -> None:
         if 0 <= x < self.w and 0 <= y < self.h:
             self.px[y, x] = color
 
-    def blend_pixel(self, x: int, y: int, color: Color, alpha: float = 1.0) -> None:
-        x, y = int(x), int(y)
+    def blend_pixel(self, x: float, y: float, color: Color, alpha: float = 1.0) -> None:
+        self._blend_pixel(self._c(x), self._c(y), color, alpha)
+
+    def _blend_pixel(self, x: int, y: int, color: Color, alpha: float = 1.0) -> None:
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
         try:
@@ -289,7 +312,10 @@ class Framebuffer:
         self.px[y, x] = (old * (1.0 - a) + c * a + 0.5).astype(np.uint8)
 
     # -- spans / rectangles ------------------------------------------------
-    def hline(self, xa: int, xb: int, y: int, color: Color, alpha: float = 1.0) -> None:
+    def hline(self, xa: float, xb: float, y: float, color: Color, alpha: float = 1.0) -> None:
+        self._hline(self._c(xa), self._c(xb), self._c(y), color, alpha)
+
+    def _hline(self, xa: int, xb: int, y: int, color: Color, alpha: float = 1.0) -> None:
         if y < 0 or y >= self.h:
             return
         if xa > xb:
@@ -307,9 +333,12 @@ class Framebuffer:
             self.px[y, xa:xb + 1] = ((seg * (256 - a) + c * a) >> 8).astype(np.uint8)
         self.fill_pixels += xb - xa + 1
 
-    def fill_rect(self, x: int, y: int, w: int, h: int, color: Color, alpha: float = 1.0) -> None:
-        x0, y0 = max(0, int(x)), max(0, int(y))
-        x1, y1 = min(self.w, int(x) + int(w)), min(self.h, int(y) + int(h))
+    def fill_rect(self, x: float, y: float, w: float, h: float, color: Color, alpha: float = 1.0) -> None:
+        self._fill_rect(self._c(x), self._c(y), self._c(w), self._c(h), color, alpha)
+
+    def _fill_rect(self, x: int, y: int, w: int, h: int, color: Color, alpha: float = 1.0) -> None:
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(self.w, x + w), min(self.h, y + h)
         if x1 <= x0 or y1 <= y0:
             return
         if alpha >= 0.999:
@@ -326,15 +355,18 @@ class Framebuffer:
         color: Color, width: int = 1, alpha: float = 1.0, caps: bool = True,
     ) -> None:
         """Bresenham line.  width > 1 draws offset parallel Bresenham strokes."""
-        ix0, iy0, ix1, iy1 = int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))
-        width = max(1, int(width))
+        self._line(self._c(x0), self._c(y0), self._c(x1), self._c(y1),
+                   color, max(1, self._c(width)), alpha, caps)
+
+    def _line(self, ix0: int, iy0: int, ix1: int, iy1: int,
+              color: Color, width: int, alpha: float, caps: bool) -> None:
         if width == 1:
             self._bresenham(ix0, iy0, ix1, iy1, color, alpha)
             return
         dx, dy = ix1 - ix0, iy1 - iy0
         length = math.hypot(dx, dy)
         if length < 1e-6:
-            self.fill_circle(ix0, iy0, width // 2, color, alpha)
+            self._fill_circle_px(ix0, iy0, width // 2, color, alpha)
             return
         nx, ny = -dy / length, dx / length
         for k in range(width):
@@ -344,8 +376,8 @@ class Framebuffer:
         if caps:
             r = width // 2
             if r > 0:
-                self.fill_circle(ix0, iy0, r, color, alpha)
-                self.fill_circle(ix1, iy1, r, color, alpha)
+                self._fill_circle_px(ix0, iy0, r, color, alpha)
+                self._fill_circle_px(ix1, iy1, r, color, alpha)
 
     def _bresenham(self, x0: int, y0: int, x1: int, y1: int, color: Color, alpha: float) -> None:
         x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
@@ -396,19 +428,21 @@ class Framebuffer:
     ) -> None:
         if len(points) < 2:
             return
+        pw = max(1, self._c(width))
         n = len(points)
         for i in range(n - 1 + (1 if closed else 0)):
             a, b = points[i], points[(i + 1) % n]
-            self.line(a[0], a[1], b[0], b[1], color, width, alpha, caps=caps)
+            self._line(self._c(a[0]), self._c(a[1]), self._c(b[0]), self._c(b[1]),
+                       color, pw, alpha, caps)
 
     # -- circles / ellipses ------------------------------------------------
     def circle(self, cx: float, cy: float, r: float, color: Color, width: int = 1, alpha: float = 1.0) -> None:
-        cx_i, cy_i = int(round(cx)), int(round(cy))
-        r_i = int(round(r))
+        cx_i, cy_i = self._c(cx), self._c(cy)
+        r_i = self._c(r)
         if r_i < 0:
             return
         pts: set[tuple[int, int]] = set()
-        width = max(1, int(width))
+        width = max(1, self._c(width))
         for k in range(width):
             rr = int(r_i + k - (width - 1) / 2.0 + (0.5 if width > 1 else 0))
             if rr < 0:
@@ -416,48 +450,49 @@ class Framebuffer:
             pts.update(midpoint_circle_points(cx_i, cy_i, rr))
         if alpha >= 0.999:
             for x, y in pts:
-                self.set_pixel(x, y, color)
+                self._set_pixel(x, y, color)
                 self.line_pixels += 1
         else:
             for x, y in pts:
-                self.blend_pixel(x, y, color, alpha)
+                self._blend_pixel(x, y, color, alpha)
                 self.line_pixels += 1
 
     def ellipse(self, cx: float, cy: float, rx: float, ry: float, color: Color, width: int = 1, alpha: float = 1.0) -> None:
-        cx_i, cy_i = int(round(cx)), int(round(cy))
-        rx_i, ry_i = int(round(rx)), int(round(ry))
+        cx_i, cy_i = self._c(cx), self._c(cy)
+        rx_i, ry_i = self._c(rx), self._c(ry)
         pts: set[tuple[int, int]] = set()
-        for k in range(max(1, int(width))):
+        for k in range(max(1, self._c(width))):
             pts.update(midpoint_ellipse_points(cx_i, cy_i, rx_i + k, ry_i + k))
         if alpha >= 0.999:
             for x, y in pts:
-                self.set_pixel(x, y, color)
+                self._set_pixel(x, y, color)
                 self.line_pixels += 1
         else:
             for x, y in pts:
-                self.blend_pixel(x, y, color, alpha)
+                self._blend_pixel(x, y, color, alpha)
                 self.line_pixels += 1
 
     def fill_circle(self, cx: float, cy: float, r: float, color: Color, alpha: float = 1.0) -> None:
-        r_i = int(round(r))
+        self._fill_circle_px(self._c(cx), self._c(cy), self._c(r), color, alpha)
+
+    def _fill_circle_px(self, cx_i: int, cy_i: int, r_i: int, color: Color, alpha: float) -> None:
         if r_i < 0:
             return
-        cx_i, cy_i = int(round(cx)), int(round(cy))
         for dy, half in _circle_spans(r_i):
-            self.hline(cx_i - half, cx_i + half, cy_i + dy, color, alpha)
+            self._hline(cx_i - half, cx_i + half, cy_i + dy, color, alpha)
             if dy:
-                self.hline(cx_i - half, cx_i + half, cy_i - dy, color, alpha)
+                self._hline(cx_i - half, cx_i + half, cy_i - dy, color, alpha)
 
     def glow(self, cx: float, cy: float, r: float, color: Color, strength: float = 0.3, steps: int = 5) -> None:
         """Soft radial halo blended from a cached falloff mask (numpy patch blend)."""
         if r <= 0 or strength <= 0:
             return
-        ri = int(math.ceil(r))
-        if ri > 520:
-            ri = 520
+        ri = int(math.ceil(r * self.scale))
+        if ri > 1200:
+            ri = 1200
         mask = _radial_mask(ri) * float(strength)
-        x0 = int(round(cx)) - ri
-        y0 = int(round(cy)) - ri
+        x0 = self._c(cx) - ri
+        y0 = self._c(cy) - ri
         x1 = x0 + 2 * ri + 1
         y1 = y0 + 2 * ri + 1
         sx0, sy0 = max(0, x0), max(0, y0)
@@ -476,6 +511,13 @@ class Framebuffer:
 
     # -- scan-line polygon fill -------------------------------------------
     def polygon(
+        self, points: Sequence[Point], color: Color, alpha: float = 1.0,
+        color2: Color | None = None,
+    ) -> int:
+        points = [(self._c(x), self._c(y)) for x, y in points]
+        return self._polygon_px(points, color, alpha, color2)
+
+    def _polygon_px(
         self, points: Sequence[Point], color: Color, alpha: float = 1.0,
         color2: Color | None = None,
     ) -> int:
@@ -536,7 +578,7 @@ class Framebuffer:
                 xa = math.ceil(xl - 0.5)
                 xb = math.floor(xr - 0.5)
                 if xb >= xa:
-                    self.hline(xa, xb, y, row_color, alpha)
+                    self._hline(xa, xb, y, row_color, alpha)
                     total += xb - xa + 1
             for e in active:
                 e[1] += e[2]

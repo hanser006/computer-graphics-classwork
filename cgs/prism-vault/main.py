@@ -17,6 +17,23 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 
+def _enable_dpi_awareness() -> None:
+    """Make window/work-area coordinates consistent under Windows DPI scaling."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # per-monitor v2
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+import ctypes  # noqa: E402
+_enable_dpi_awareness()
+
+
 def _run_gl_test(out_path: str) -> int:
     from prism import overlays as O
     from prism.game import Game
@@ -51,7 +68,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="PRISM VAULT - isometric escape room on a software rasterizer")
     parser.add_argument("--gl-test", nargs="?", const=os.path.join(HERE, "docs", "screenshots", "gl_live.png"),
                         metavar="PNG", help="render one frame through OpenGL, read it back and exit")
-    parser.add_argument("--windowed", action="store_true", help="play in a 1280x800 OpenGL window (default)")
+    parser.add_argument("--windowed", action="store_true", help="play in a fixed-size OpenGL window (default)")
+    parser.add_argument("--res", metavar="WxH", default="1280x800",
+                        help="preset window resolution: 960x600, 1280x800, 1600x1000, 1920x1200, 2560x1600")
+    parser.add_argument("--fullscreen", action="store_true", help="start in fullscreen mode")
     args = parser.parse_args(argv)
 
     try:
@@ -71,23 +91,52 @@ def main(argv=None) -> int:
 
     from prism import overlays as O
     from prism.game import Game
-    from prism.glview import GLView
+    from prism.glview import GLView, preset_resolutions
     from prism.raster import Framebuffer
     from prism.room import RoomRenderer
-
-    room = RoomRenderer()
-    fb = Framebuffer(O.W, O.H)
-    game = Game(room)
+    presets = preset_resolutions()
     try:
-        view = GLView(O.W, O.H, "PRISM VAULT // 棱镜密室 // 手写光栅化 × OpenGL 3.3", visible=True)
+        win_w, win_h = (int(v) for v in args.res.lower().split("x"))
+    except ValueError:
+        print("Invalid --res format; use WxH, e.g. 1280x800")
+        return 2
+    if (win_w, win_h) not in presets:
+        print("Unsupported resolution; choose from:", ", ".join(f"{w}x{h}" for w, h in presets))
+        return 2
+
+    state = {"room": None, "game": None, "fb": None}
+
+    def rebuild(scale: float) -> Framebuffer:
+        """Rebuild all framebuffers at the new render scale (real resolution change)."""
+        state["room"] = RoomRenderer()
+        state["fb"] = Framebuffer(O.W, O.H)
+        game = state["game"]
+        if game is not None:
+            game.room = state["room"]
+            game.ui_cache = None
+            game.ui_key = None
+            game.ui_epoch += 1
+        return state["fb"]
+
+    state["room"] = RoomRenderer()
+    state["fb"] = Framebuffer(O.W, O.H)
+    view = None
+    try:
+        view = GLView(O.W, O.H, "PRISM VAULT // 棱镜密室 // 手写光栅化 × OpenGL 3.3",
+                      visible=True, win_size=(win_w, win_h), rebuild=rebuild)
+        if args.fullscreen:
+            view.toggle_fullscreen()
     except Exception as exc:
         print("Could not open an OpenGL 3.3 window:", exc)
         print("Make sure your GPU driver supports OpenGL 3.3 Core and run: python main.py --gl-test")
         return 2
+    game = Game(state["room"], display=view)
+    state["game"] = game
     print("PRISM VAULT 棱镜密室 | OpenGL", view.gl_info["version"], "|", view.gl_info["renderer"])
+    print("分辨率：", f"{win_w}x{win_h}", "| F2 切换预设分辨率 | F11 全屏切换")
     print("操作：鼠标点击物体/按钮 | TAB 半调/蓝图 | H 提示 | F1 手册 | R 重开 | ESC 返回")
     try:
-        view.run(game, fb)
+        view.run(game, state["fb"])
     except Exception as exc:
         print("Runtime error:", exc)
         try:

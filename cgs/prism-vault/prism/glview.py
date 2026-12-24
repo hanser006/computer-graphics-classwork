@@ -1,9 +1,17 @@
 """OpenGL 3.3 display layer.
 
-The software rasterizer finishes a complete 1280x800 RGB image in RAM.  This
-module owns a GLFW window, a 2D texture and a fullscreen quad.  Each frame the
-framebuffer is uploaded with glTexSubImage2D and drawn with a 15-line GLSL
-program - OpenGL does no line, polygon, fill, clipping, transform or text work.
+The software rasterizer finishes a complete RGB image in RAM at a fixed logical
+resolution (1280x800 by default).  This module owns a GLFW window, a 2D texture
+and a fullscreen quad.  Each frame the framebuffer is uploaded with
+glTexSubImage2D and drawn with a 15-line GLSL program - OpenGL does no line,
+polygon, fill, clipping, transform or text work.
+
+The window size is independent of the logical resolution: the framebuffer is
+letterboxed (aspect-preserving, centered) into the chosen window size, and
+mouse coordinates are mapped back exactly.  The window has two modes — fixed
+size and fullscreen — and the resolution is chosen from a set of presets (not
+free-form): select a preset at startup (--res WxH) or cycle presets at runtime
+with F2; toggle fullscreen with F11.
 """
 from __future__ import annotations
 
@@ -48,10 +56,55 @@ void main() {
 """
 
 
+# Preset render scales relative to the 1280x800 logical canvas.
+# Window/fb physical size = round(1280*s) x round(800*s), kept within the
+# primary monitor's work area so no part of the window falls off-screen.
+# Higher scale = genuinely higher-resolution rasterization (sharper), not zoom.
+RES_SCALES = [0.75, 1.0, 1.2, 1.5]
+
+
+def _work_area() -> tuple[int, int]:
+    """Primary monitor work-area size in pixels (Windows), with glfw fallback."""
+    try:
+        import ctypes
+        u32 = ctypes.windll.user32
+        return u32.GetSystemMetrics(16), u32.GetSystemMetrics(17)  # SM_CX/CYWORKAREA
+    except Exception:
+        mon = glfw.get_primary_monitor()
+        if mon:
+            m = glfw.get_video_mode(mon)
+            return m.size.width, m.size.height
+        return 1280, 800
+
+
+def preset_resolutions() -> list[tuple[int, int]]:
+    """Usable preset resolutions, capped to the current monitor work area."""
+    ww, wh = _work_area()
+    out: list[tuple[int, int]] = []
+    for s in RES_SCALES:
+        w, h = int(round(1280 * s)), int(round(800 * s))
+        if w <= ww and h <= wh:
+            out.append((w, h))
+    if not out:
+        out = [(960, 600)]
+    return out
+
+
 class GLView:
-    def __init__(self, width: int, height: int, title: str, visible: bool = True):
-        self.fb_w, self.fb_h = width, height
+    def __init__(self, width: int, height: int, title: str, visible: bool = True,
+                 win_size: tuple[int, int] | None = None, rebuild=None):
+        self.fb_w, self.fb_h = width, height  # logical canvas size
+        self.title = title
+        self._rebuild = rebuild  # callback(scale) -> new Framebuffer (recreates caches)
+        presets = preset_resolutions()
+        self._win_size = tuple(win_size) if win_size else presets[min(1, len(presets) - 1)]
+        self._preset_idx = presets.index(self._win_size) if self._win_size in presets else 0
+        self._fullscreen = False
+        self._saved_window = None
+        self._scale = self._win_size[0] / self.fb_w
         self._glfw_error = ""
+        from .raster import Framebuffer
+        Framebuffer.set_global_scale(self._scale)
         glfw.set_error_callback(self._on_glfw_error)
         if not glfw.init():
             raise RuntimeError(f"GLFW init failed: {self._glfw_error}")
@@ -62,13 +115,13 @@ class GLView:
         glfw.window_hint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
         glfw.window_hint(glfw.RESIZABLE, glfw.FALSE)
         glfw.window_hint(glfw.VISIBLE, glfw.TRUE if visible else glfw.FALSE)
-        self.win = glfw.create_window(width, height, title, None, None)
+        self.win = glfw.create_window(self._win_size[0], self._win_size[1], title, None, None)
         if not self.win:
             glfw.terminate()
             raise RuntimeError(f"Could not create an OpenGL 3.3 window: {self._glfw_error}")
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)
-        glfw.set_window_size_limits(self.win, width, height, width, height)
+        self._enable_maximize_button()
 
         self.gl_info = {
             "version": self._gl_str(0x1F02),
@@ -104,7 +157,11 @@ class GLView:
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, None)
+        phys_w, phys_h = self._win_size
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, phys_w, phys_h, 0, GL_RGB, GL_UNSIGNED_BYTE, None)
+        # Build initial framebuffers at the starting scale.
+        self._apply_scale(self._scale)
+        self._place_in_work_area()
 
     def _on_glfw_error(self, code, description) -> None:
         self._glfw_error = f"{code}: {description}"
@@ -113,6 +170,112 @@ class GLView:
     def _gl_str(name: int) -> str:
         raw = glGetString(name)
         return raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+
+    def _enable_maximize_button(self) -> None:
+        """Keep the window non-resizable by dragging, but re-enable the title-bar
+        maximize button so the user can click it to go fullscreen.  GLFW clears
+        WS_MAXIMIZEBOX when RESIZABLE=FALSE, so we restore only that bit via Win32."""
+        try:
+            import ctypes
+            hwnd = glfw.get_win32_window(self.win)
+            user32 = ctypes.windll.user32
+            GWL_STYLE = -16
+            WS_MAXIMIZEBOX = 0x00010000
+            WS_MINIMIZEBOX = 0x00020000
+            style = user32.GetWindowLongW(hwnd, GWL_STYLE)
+            style |= WS_MAXIMIZEBOX | WS_MINIMIZEBOX
+            user32.SetWindowLongW(hwnd, GWL_STYLE, style)
+            # SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0020)
+        except Exception:
+            pass
+
+    def _viewport(self, fb) -> tuple[int, int, int, int]:
+        """Return (x, y, w, h) of the physical framebuffer inside the window,
+        in framebuffer pixels with origin at bottom-left (OpenGL convention)."""
+        fw, fh = glfw.get_framebuffer_size(self.win)
+        scale = min(fw / fb.w, fh / fb.h)
+        vw, vh = max(1, int(round(fb.w * scale))), max(1, int(round(fb.h * scale)))
+        return (fw - vw) // 2, (fh - vh) // 2, vw, vh
+
+    def _place_in_work_area(self) -> None:
+        """Keep the whole window (including title bar) inside the monitor work area."""
+        if self._fullscreen:
+            return
+        try:
+            ww, wh = _work_area()
+            cw, ch = glfw.get_window_size(self.win)
+            # Window position is the client-area origin; title bar sits ~32px above.
+            x = max(0, (ww - cw) // 2)
+            y = max(32, (wh - ch) // 2)
+            if y + ch > wh - 4:
+                y = max(32, wh - ch - 4)
+            glfw.set_window_pos(self.win, x, y)
+        except Exception:
+            pass
+
+    def _apply_scale(self, scale: float) -> None:
+        """Set the render scale, reallocate texture, and rebuild framebuffers."""
+        self._scale = max(0.5, float(scale))
+        from .raster import Framebuffer
+        Framebuffer.set_global_scale(self._scale)
+        pw, ph = int(round(self.fb_w * self._scale)), int(round(self.fb_h * self._scale))
+        glfw.make_context_current(self.win)
+        glBindTexture(GL_TEXTURE_2D, self.tex)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, pw, ph, 0, GL_RGB, GL_UNSIGNED_BYTE, None)
+        if self._rebuild is not None:
+            new_fb = self._rebuild(self._scale)
+            if new_fb is not None:
+                self.fb = new_fb
+
+    # -- display interface used by the in-game settings panel -------------
+    @staticmethod
+    def presets() -> list[tuple[int, int]]:
+        return preset_resolutions()
+
+    def current_resolution(self) -> tuple[int, int]:
+        return self._win_size
+
+    def is_fullscreen(self) -> bool:
+        return bool(self._fullscreen)
+
+    def set_resolution(self, w: int, h: int) -> None:
+        """Switch to a preset fixed-size resolution (real high-res rendering)."""
+        if (w, h) not in preset_resolutions():
+            raise ValueError(f"Unsupported resolution {w}x{h}; choose from {preset_resolutions()}")
+        if self._fullscreen:
+            self.toggle_fullscreen()
+        self._preset_idx = preset_resolutions().index((w, h))
+        glfw.set_window_size(self.win, w, h)
+        self._win_size = (w, h)
+        self._place_in_work_area()
+        self._apply_scale(w / self.fb_w)
+
+    def cycle_resolution(self) -> None:
+        """Cycle to the next preset resolution."""
+        presets = preset_resolutions()
+        w, h = presets[(self._preset_idx + 1) % len(presets)]
+        self.set_resolution(w, h)
+
+    def toggle_fullscreen(self) -> None:
+        """Toggle borderless fullscreen; render scale matches the monitor."""
+        monitor = glfw.get_primary_monitor()
+        if not monitor:
+            return
+        mode = glfw.get_video_mode(monitor)
+        if not self._fullscreen:
+            self._saved_window = glfw.get_window_pos(self.win), glfw.get_window_size(self.win)
+            glfw.set_window_monitor(self.win, monitor, 0, 0, mode.size.width, mode.size.height, mode.refresh_rate)
+            self._fullscreen = True
+            self._win_size = (mode.size.width, mode.size.height)
+            self._apply_scale(min(mode.size.width / self.fb_w, mode.size.height / self.fb_h))
+        else:
+            pos, size = self._saved_window
+            glfw.set_window_monitor(self.win, None, pos[0], pos[1], size[0], size[1], 0)
+            self._fullscreen = False
+            self._win_size = size
+            self._place_in_work_area()
+            self._apply_scale(size[0] / self.fb_w)
 
     def _build_program(self) -> int:
         vs = glCreateShader(GL_VERTEX_SHADER)
@@ -137,9 +300,23 @@ class GLView:
 
     # ------------------------------------------------------------------ callbacks
     def bind_input(self, game, fb) -> None:
+        self.fb = fb
+
         def to_fb(x, y):
+            """Map a window cursor position into logical canvas coordinates
+            (1280x800), accounting for the centered viewport and DPI scaling."""
+            fb = self.fb
             ww, wh = glfw.get_window_size(self.win)
-            return (x * fb.w / max(1, ww), y * fb.h / max(1, wh))
+            fw, fh = glfw.get_framebuffer_size(self.win)
+            if ww <= 0 or wh <= 0 or fw <= 0 or fh <= 0:
+                return (0.0, 0.0)
+            # Cursor is in window coordinates (top-left origin); viewport is in
+            # framebuffer pixels (bottom-left origin). Work in top-left space.
+            cx = x * fw / ww
+            cy = y * fh / wh
+            vx, vy, vw, vh = self._viewport(fb)
+            top = fh - vy - vh
+            return ((cx - vx) * fb.lw / vw, (cy - top) * fb.lh / vh)
 
         def _safe(fn):
             """GLFW invokes callbacks across the C boundary; an uncaught Python
@@ -155,6 +332,13 @@ class GLView:
 
         @_safe
         def on_key(_win, key, _scancode, action, mods):
+            if action == glfw.PRESS and not mods:
+                if key == glfw.KEY_F2:
+                    self.cycle_resolution()
+                    return
+                if key == glfw.KEY_F11:
+                    self.toggle_fullscreen()
+                    return
             game.on_key(key, action, mods)
 
         @_safe
@@ -169,9 +353,22 @@ class GLView:
                 fx, fy = to_fb(x, y)
                 game.on_mouse_down(fx, fy, 0)
 
+        @_safe
+        def on_maximize(_win, maximized):
+            # Clicking the title-bar maximize button switches to true fullscreen,
+            # keeping the two-mode (fixed-size / fullscreen) design.
+            if maximized and not self._fullscreen and not getattr(self, "_switching", False):
+                self._switching = True
+                try:
+                    glfw.restore_window(self.win)
+                    self.toggle_fullscreen()
+                finally:
+                    self._switching = False
+
         glfw.set_key_callback(self.win, on_key)
         glfw.set_cursor_pos_callback(self.win, on_cursor)
         glfw.set_mouse_button_callback(self.win, on_mouse)
+        glfw.set_window_maximize_callback(self.win, on_maximize)
 
     # ------------------------------------------------------------------ frame
     def present(self, fb, swap: bool = True) -> None:
@@ -183,8 +380,10 @@ class GLView:
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, fb.w, fb.h, GL_RGB, GL_UNSIGNED_BYTE, data)
         fw, fh = glfw.get_framebuffer_size(self.win)
         glViewport(0, 0, fw, fh)
-        glClearColor(0.055, 0.043, 0.09, 1.0)
+        glClearColor(0.0, 0.0, 0.0, 1.0)
         glClear(GL_COLOR_BUFFER_BIT)
+        vx, vy, vw, vh = self._viewport(fb)
+        glViewport(vx, vy, vw, vh)
         glDisable(0x0B71)  # GL_DEPTH_TEST: the image is already resolved in software
         glUseProgram(self.program)
         glBindVertexArray(self.vao)
@@ -214,6 +413,7 @@ class GLView:
             now = time.perf_counter()
             dt = now - last
             last = now
+            fb = self.fb
             try:
                 game.update(dt)
                 game.render(fb)

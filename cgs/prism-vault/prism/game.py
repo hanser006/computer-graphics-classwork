@@ -12,6 +12,7 @@ from . import theme as T
 from .overlays import (
     CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID, MIRROR_CELLS,
     SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
+    SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS,
     cell_center, grid_rect, mirror_center, point_in_circle, point_in_rect,
 )
 from .raster import Framebuffer, clip_line_cohen_sutherland
@@ -36,8 +37,9 @@ def reflect_dir(orient: str, d: str) -> str:
 
 
 class Game:
-    def __init__(self, room=None):
+    def __init__(self, room=None, display=None):
         self.room = room
+        self.display = display  # GLView-like display controller (resolution / fullscreen)
         self.time = 0.0
         self.mode = "halftone"
         self.hint = False
@@ -50,6 +52,7 @@ class Game:
     def reset_round(self, state: str = "playing") -> None:
         self.state = state
         self.help_return = "start"
+        self.settings_return = "playing"
         self.started = (state != "start")
         self.elapsed = 0.0
         self.seals = {"core": False, "relay": False}
@@ -316,6 +319,23 @@ class Game:
         self.ui_cache = None
         self._update_hover()
 
+    def _open_settings(self) -> None:
+        if self.state == "settings":
+            return
+        self.settings_return = self.state
+        self.state = "settings"
+        self.ui_epoch += 1
+        self.ui_cache = None
+        self._update_hover()
+
+    def _close_settings(self) -> None:
+        if self.state != "settings":
+            return
+        self.state = self.settings_return
+        self.ui_epoch += 1
+        self.ui_cache = None
+        self._update_hover()
+
     def _click_portal(self) -> None:
         if self.portal_open >= 0.95:
             self._enter_ending()
@@ -388,6 +408,9 @@ class Game:
                 if point_in_rect(x, y, PILL_RECTS[key]):
                     self.hover_button = f"pill_{key}"
                     return
+            if point_in_rect(x, y, SETTINGS_BTN):
+                self.hover_button = "settings"
+                return
             if point_in_circle(x, y, *HELP_BTN):
                 self.hover_button = "help"
                 return
@@ -423,6 +446,16 @@ class Game:
             if point_in_rect(x, y, HELP_CLOSE):
                 self.hover_button = "help_close"
             return
+        if self.state == "settings":
+            for i, rect in enumerate(RES_BUTTONS):
+                if point_in_rect(x, y, rect):
+                    self.hover_button = f"res_{i}"
+                    return
+            if point_in_rect(x, y, SETTINGS_FS_BTN):
+                self.hover_button = "settings_fs"
+            elif point_in_rect(x, y, SETTINGS_CLOSE):
+                self.hover_button = "settings_close"
+            return
         if self.state == "won":
             if point_in_rect(x, y, WIN_AGAIN):
                 self.hover_button = "win_again"
@@ -453,6 +486,8 @@ class Game:
                 else:
                     self.mode = key
                 self._update_hover()
+            elif self.hover_button == "settings":
+                self._open_settings()
             elif self.hover_button == "help":
                 self._open_help()
             elif self.hover == "core":
@@ -474,6 +509,16 @@ class Game:
         elif self.state == "help":
             if self.hover_button == "help_close":
                 self._close_help()
+        elif self.state == "settings":
+            if self.hover_button and self.hover_button.startswith("res_"):
+                idx = int(self.hover_button[4:])
+                presets = O.res_presets()
+                if 0 <= idx < len(presets) and self.display is not None:
+                    self.display.set_resolution(*presets[idx])
+            elif self.hover_button == "settings_fs" and self.display is not None:
+                self.display.toggle_fullscreen()
+            elif self.hover_button == "settings_close":
+                self._close_settings()
         elif self.state == "won":
             if self.hover_button == "win_again":
                 self.reset_round("playing")
@@ -510,6 +555,8 @@ class Game:
                 self.should_quit = True
             elif self.state == "help":
                 self._close_help()
+            elif self.state == "settings":
+                self._close_settings()
             elif self.state == "core":
                 if self.core["lock_timer"] <= 0:
                     self._close_core()
@@ -570,7 +617,7 @@ class Game:
                 self.room.render(cache, self)
             builder = {
                 "start": O.build_start, "core": O.build_core, "relay": O.build_relay,
-                "help": O.build_help, "won": O.build_win,
+                "help": O.build_help, "won": O.build_win, "settings": O.build_settings,
             }[self.state]
             builder(cache, self)
         self.ui_cache = cache
@@ -584,12 +631,12 @@ class Game:
             idx = min(self.story_page, len(pages) - 1)
             S.draw_story_dynamic(fb, self, pages[idx], idx, len(pages), self.state)
             return
-        if self.state in ("start", "core", "relay", "help", "won"):
+        if self.state in ("start", "core", "relay", "help", "won", "settings"):
             self._ensure_ui_cache()
             fb.copy_from(self.ui_cache)
             dynamic = {
                 "start": O.draw_start_dynamic, "core": O.draw_core_dynamic, "relay": O.draw_relay_dynamic,
-                "help": O.draw_help_dynamic, "won": O.draw_win_dynamic,
+                "help": O.draw_help_dynamic, "won": O.draw_win_dynamic, "settings": O.draw_settings_dynamic,
             }[self.state]
             dynamic(fb, self)
             return

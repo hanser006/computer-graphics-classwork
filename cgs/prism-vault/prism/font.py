@@ -261,17 +261,19 @@ def draw_text(
     shadow: tuple[int, int, int] | None = None, shadow_off: tuple[int, int] | None = None,
     spacing: int = 1,
 ) -> int:
-    """Draw mixed Latin/CJK text.  Returns the x coordinate after the text."""
+    """Draw mixed Latin/CJK text.  Returns the logical x coordinate after the text."""
+    s = getattr(fb, "scale", 1.0)
     text = text.upper()
-    scale = max(1, int(scale))
-    spacing = max(1, int(spacing))
+    # Work in physical pixels so glyphs stay sharp at higher render scales.
+    scale = max(1, int(round(scale * s)))
+    spacing = max(1, int(round(spacing * s)))
     cells, total_w, csize = _layout(text, scale, spacing)
-    x0 = float(x)
+    x0 = float(x) * s
     if align == "center":
         x0 -= total_w / 2.0
     elif align == "right":
         x0 -= total_w
-    ix, iy = int(round(x0)), int(round(y))
+    ix, iy = int(round(x0)), int(round(y * s))
 
     px_arr = fb.px
     fh, fw = fb.h, fb.w
@@ -295,7 +297,7 @@ def draw_text(
                         px_arr[max(0, y0):min(fh, y1), max(0, rx0):min(fw, rx1)] = col
                 else:
                     for ry, c0, ln in _glyph_runs(ch, scale):
-                        fb.fill_rect(gx + c0 * scale, oy + ry * scale, ln * scale, scale, col, a)
+                        fb._fill_rect(gx + c0 * scale, oy + ry * scale, ln * scale, scale, col, a)
             else:
                 g = _cjk_glyph(ch, csize)
                 if not g or not g[2]:
@@ -313,13 +315,14 @@ def draw_text(
                         px_arr[y0, max(0, rx0):min(fw, rx1)] = col
                 else:
                     for ry, c0, ln in g[2]:
-                        fb.fill_rect(gx + c0, top + ry, ln, 1, col, a)
+                        fb._fill_rect(gx + c0, top + ry, ln, 1, col, a)
 
     if shadow is not None:
         off = shadow_off if shadow_off is not None else (scale, scale)
-        paint(ix + off[0], iy + off[1], shadow, alpha)
+        ox, oy = (int(round(off[0] * s)), int(round(off[1] * s)))
+        paint(ix + ox, iy + oy, shadow, alpha)
     paint(ix, iy, color, alpha)
-    return int(round(x0 + total_w))
+    return int(round((x0 + total_w) / s))
 
 
 def wrap_text(text: str, max_chars: int) -> list[str]:

@@ -34,8 +34,24 @@ PILL_RECTS = {
     "hint": (232, 22, 92, 35),
 }
 HELP_BTN = (1254, 39, 17)
+SETTINGS_BTN = (342, 22, 104, 35)  # "显示设置" pill next to the hint pill
 CHIP_CORE = (1022, 22, 100, 35)
 CHIP_RELAY = (1130, 22, 108, 35)
+
+# Settings modal layout
+SETTINGS_PANEL = (240, 110, 800, 580)
+SETTINGS_CLOSE = (960, 132, 62, 36)
+
+
+def res_presets():
+    """Available preset resolutions, capped to the monitor work area."""
+    from .glview import preset_resolutions
+    return preset_resolutions()
+
+
+# Up to 5 resolution buttons in a single row (each 184x48)
+RES_BUTTONS = [(282 + i * 190, 262, 178, 48) for i in range(5)]
+SETTINGS_FS_BTN = (282, 420, 456, 50)
 
 START_BTN = (490, 562, 300, 50)
 
@@ -127,6 +143,12 @@ def draw_hud(fb: Framebuffer, game) -> None:
             draw_diamond(fb, x + 19, cy, 7, fill=(30, 30, 54), border=T.MUTED, width=1)
         draw_text(fb, x + 34, y + 10, label, T.WHITE if done else T.MUTED, scale=2)
 
+    sx, sy, sw, sh = SETTINGS_BTN
+    hover_set = (game.hover_button == "settings")
+    draw_pill(fb, sx, sy, sw, sh, fill=(34, 34, 58) if hover_set else (18, 18, 36),
+              alpha=0.92, border=T.CYAN if hover_set else (104, 98, 144), border_width=2)
+    draw_text(fb, sx + sw // 2, sy + 10, "显示设置", T.WHITE if hover_set else T.MUTED, scale=2, align="center")
+
     hx, hy, hr = HELP_BTN
     hover_help = (game.hover_button == "help")
     fb.fill_circle(hx, hy, hr, (34, 34, 58) if hover_help else (18, 18, 36), 0.94)
@@ -136,7 +158,8 @@ def draw_hud(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 766, W, 34, (12, 12, 26), 0.86)
     fb.line(0, 766, W, 766, (54, 56, 96), 1, caps=False)
     mode_txt = "蓝图模式" if game.mode == "blueprint" else "半调模式"
-    draw_text(fb, 22, 779, f"软件光栅化 // 1280X800 // {mode_txt}", T.MUTED, scale=2)
+    cur, _fs = _display_info(game)
+    draw_text(fb, 22, 779, f"软件光栅化 // {cur[0]}X{cur[1]} // {mode_txt}", T.MUTED, scale=2)
     draw_text(fb, 640, 779, f"用时 {fmt_time(game.elapsed)}", T.CREAM, scale=2, align="center")
     draw_text(fb, 1258, 779, "TAB 模式   H 提示   F1 手册   R 重开", T.MUTED, scale=2, align="right")
 
@@ -642,7 +665,7 @@ def build_help(fb: Framebuffer, game) -> None:
         draw_text(fb, lx, y, line, col, scale=2)
     y += 36
     draw_text(fb, lx, y, "操作", T.CYAN, scale=2)
-    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转光路镜面", "TAB    半调 / 蓝图", "H      提示      F1  手册", "R      重开      ESC 返回"):
+    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转光路镜面", "TAB    半调 / 蓝图", "H      提示      F1  手册", "R      重开      ESC 返回", "F2 分辨率   F11 全屏"):
         y += 24
         draw_text(fb, lx, y, line, T.MUTED, scale=2)
 
@@ -740,3 +763,47 @@ def draw_win_dynamic(fb: Framebuffer, game) -> None:
     draw_confetti(fb, game)
     draw_button(fb, *WIN_AGAIN, "再玩一次 [R]", hovered=(game.hover_button == "win_again"), primary=True, color=T.AMBER, scale=2)
     draw_button(fb, *WIN_TITLE, "返回标题 [ESC]", hovered=(game.hover_button == "win_title"), primary=False, color=T.CYAN, scale=2)
+
+
+# ---------------------------------------------------------------------------
+# Display settings overlay
+# ---------------------------------------------------------------------------
+def _display_info(game) -> tuple[tuple[int, int], bool]:
+    """Return (current resolution, is_fullscreen) from the display controller."""
+    disp = getattr(game, "display", None)
+    if disp is None:
+        return (1280, 800), False
+    return disp.current_resolution(), disp.is_fullscreen()
+
+
+def build_settings(fb: Framebuffer, game) -> None:
+    fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.68)
+    px, py, pw, ph = SETTINGS_PANEL
+    draw_panel(fb, px, py, pw, ph, fill=(22, 22, 42), border=T.CYAN, cut=20, alpha=1.0)
+    draw_text(fb, 282, 138, "显示设置 // 分辨率与全屏", T.WHITE, scale=3)
+    fb.line(282, 180, 998, 180, T.CYAN_DIM, 1, caps=False)
+
+    cur, fs = _display_info(game)
+    draw_text(fb, 282, 202, "渲染分辨率（预设档位，真实重绘更清晰）", T.CYAN, scale=2)
+    draw_text(fb, 282, 230, f"当前：{cur[0]}×{cur[1]}    逻辑画布：1280×800", T.MUTED, scale=2)
+    draw_text(fb, 282, 386, "窗口模式", T.CYAN, scale=2)
+    draw_text(fb, 282, 492, "F2 循环预设分辨率   //   F11 全屏 / 窗口   //   右上角按钮可全屏", T.DIM, scale=2)
+    draw_text(fb, 282, 522, "ESC 返回", T.MUTED, scale=2)
+
+
+def draw_settings_dynamic(fb: Framebuffer, game) -> None:
+    cur, fs = _display_info(game)
+    for i, (w, h) in enumerate(res_presets()):
+        if i >= len(RES_BUTTONS):
+            break
+        rect = RES_BUTTONS[i]
+        active = (cur == (w, h)) and not fs
+        hovered = (game.hover_button == f"res_{i}")
+        draw_button(fb, *rect, f"{w}×{h}", hovered=hovered, primary=active,
+                    color=T.CYAN, scale=2)
+    draw_button(fb, *SETTINGS_FS_BTN,
+                "切换为窗口模式 [F11]" if fs else "切换为全屏 [F11]",
+                hovered=(game.hover_button == "settings_fs"), primary=False,
+                color=T.AMBER if fs else T.CYAN, scale=2)
+    draw_button(fb, *SETTINGS_CLOSE, "返回", hovered=(game.hover_button == "settings_close"),
+                primary=False, scale=2)
