@@ -411,7 +411,7 @@ class Framebuffer:
                     y0 += sy
         else:
             while True:
-                self.blend_pixel(x0, y0, color, alpha)
+                self._blend_pixel(x0, y0, color, alpha)
                 if x0 == x1 and y0 == y1:
                     break
                 e2 = 2 * err

@@ -58,28 +58,11 @@ python -m unittest discover -s tests # run 51 automated tests
 
 ### 2026-12-24 — Author: hanser006
 
-Stability fixes for the interactive loop and launcher:
+Variable resolution, fullscreen, in-game display settings, and stability fixes:
 
-1. **Crash on `TAB` mode switch (GLFW callback boundary)** — Uncaught Python exceptions raised inside GLFW input callbacks could cross the C boundary and silently terminate the process (exit code 3, no traceback). Wrapped all input callbacks (`on_key`, `on_cursor`, `on_mouse`) with exception-safe guards in `prism/glview.py`.
-2. **Callback re-entrancy** — `GLView.present()` called `glfw.poll_events()` a second time per frame on top of `GLView.run()`, risking re-entrant callbacks. Removed the redundant poll in `prism/glview.py`.
-3. **Unhandled single-frame render exceptions** — `GLView.run()` now catches per-frame exceptions, prints a traceback, keeps the window alive, and falls back from `blueprint` to `halftone` mode instead of exiting (`prism/glview.py`).
-4. **Framebuffer index / color overflow** — `Framebuffer._bresenham()` and `Framebuffer.blend_pixel()` in `prism/raster.py` now coerce coordinates to `int` and normalize colors to three uint8-safe channels, preventing `IndexError` / `OverflowError` during blueprint portal rendering.
-5. **Launcher immediate exit on double-click** — `play.bat` line endings normalized to CRLF and failure handling improved so errors are shown instead of closing instantly.
-
-### 2026-12-24 (part 2) — Author: hanser006
-
-Variable resolution, fullscreen, and in-game display settings:
-
-1. **Selectable resolution & fullscreen** — Added `RES_PRESETS` (16:10) with `--res WxH` and `--fullscreen` startup options, `F2` to cycle presets, and `F11` to toggle fullscreen (`prism/glview.py`, `main.py`).
-2. **Aspect-preserving letterbox & exact mouse mapping** — Framebuffer is letterboxed into any window size; `to_fb()` maps cursor coordinates back to logical `1280x800` with zero error (`prism/glview.py`).
-3. **Title-bar maximize button** — Re-enabled `WS_MAXIMIZEBOX` via Win32 while keeping drag-resize disabled; clicking maximize switches to true fullscreen (`prism/glview.py`).
-4. **In-game display settings panel** — Added a `settings` state with a HUD "显示设置" button, resolution preset buttons, fullscreen toggle, and ESC/return handling (`prism/overlays.py`, `prism/game.py`, `main.py`).
-
-### 2026-12-24 (part 3) — Author: hanser006
-
-True high-resolution rasterization (replacing texture upscaling) and freeze fix:
-
-1. **Real resolution-scaled rendering** — `Framebuffer` now supports `GLOBAL_SCALE`; logical canvas stays `1280x800` while physical pixels scale by `s`, and every primitive (Bresenham, midpoint circle/ellipse, scanline polygon, glow, bitmap text) re-rasterizes on the physical grid for genuine sharpness (`prism/raster.py`, `prism/font.py`, `prism/story.py`).
-2. **1:1 display & work-area clamping** — Presets are capped to the monitor work area and the window/framebuffer match 1:1; DPI awareness enabled before `glfw.init()` so coordinates stay consistent (`prism/glview.py`, `main.py`).
-3. **Rebuild on resolution change** — `rebuild()` recreates the framebuffer and all cached layers at the new scale on preset/fullscreen change (`main.py`, `prism/glview.py`).
-4. **Freeze after resolution switch** — `_apply_scale()` now assigns the rebuilt framebuffer back to `self.fb`; previously stale `view.fb` caused a per-frame broadcast `ValueError` that froze the screen (`prism/glview.py`).
+1. **Selectable resolution & fullscreen** — Preset resolutions (16:10) with `--res WxH` and `--fullscreen` startup options, `F2` to cycle presets, `F11` to toggle fullscreen, and a Win32 re-enabled title-bar maximize button (`prism/glview.py`, `main.py`).
+2. **In-game display settings panel** — Added a `settings` state with a HUD "显示设置" button, resolution preset buttons, fullscreen toggle, and ESC/return handling (`prism/overlays.py`, `prism/game.py`, `main.py`).
+3. **True resolution-scaled rendering** — `Framebuffer` supports `GLOBAL_SCALE`; the logical canvas stays `1280x800` while physical pixels scale by `s`, and every primitive (Bresenham, midpoint circle/ellipse, scanline polygon, glow, bitmap text) re-rasterizes on the physical grid for genuine sharpness instead of texture upscaling (`prism/raster.py`, `prism/font.py`, `prism/story.py`).
+4. **1:1 display & work-area clamping** — Presets are capped to the monitor work area, the window/framebuffer match 1:1, all cached layers rebuild on resolution/fullscreen change, and DPI awareness is enabled before `glfw.init()` (`prism/glview.py`, `main.py`).
+5. **Interaction & stability fixes** — Exception-safe GLFW callback guards, removal of redundant `poll_events()`, single-frame exception recovery with `blueprint`->`halftone` fallback, framebuffer coordinate/color normalization, CRLF `play.bat`, and a fix for the freeze after resolution switch (`_apply_scale()` now assigns the rebuilt framebuffer back to `self.fb`) (`prism/glview.py`, `prism/raster.py`, `play.bat`).
+6. **Transparent line overdraw at high scale** — `_bresenham()` alpha branch called public `blend_pixel()`, double-scaling physical coordinates and drawing stray lines/borders over the story text; switched to `_blend_pixel()` (`prism/raster.py`).
