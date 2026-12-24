@@ -658,6 +658,17 @@ class Game:
             self.reset_round("playing")
             return
         if key == glfw.KEY_ESCAPE:
+            # In fullscreen, ESC on the title screen or in the room exits fullscreen
+            # first — never quits the whole game from the title screen by surprise.
+            disp = self.display
+            if (self.state in ("start", "playing") and disp is not None
+                    and getattr(disp, "is_fullscreen", None) is not None and disp.is_fullscreen()):
+                req = getattr(disp, "request_set_fullscreen", None)
+                if req is not None:
+                    req(False)
+                else:
+                    disp.toggle_fullscreen()
+                return
             if self.state == "start":
                 self.should_quit = True
             elif self.state == "help":

@@ -24,11 +24,11 @@
 | --- | --- |
 | 鼠标左键 | 点击物体 / 按钮 / 镜面 / 色环（标题页点“推开那扇门”进入） |
 | `Space` / `Enter` / `→` | 序章与尾声翻页 |
-| `ESC` | 跳过 / 关闭弹窗 / 返回 |
+| `ESC` | 全屏下在标题页/房间先退出全屏（不退出游戏）；跳过 / 关闭弹窗 / 返回；窗口模式标题页退出 |
 | `TAB` | 半调模式 ↔ 蓝图模式 |
 | `H` | 提示 |
 | `F1` | 生存手册 |
-| `F2` / `F11` | 循环切换预设分辨率 / 全屏切换 |
+| `F2` / `F11` | 循环切换预设分辨率（全屏下按 `F2` 退回窗口切档）/ 全屏切换（游戏窗口自动保持输入法英文状态，避免中文输入法吞键） |
 | `R` | 重开本局 |
 | 核心弹窗 | `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚 |
 | 光路弹窗 | `1` `2` `3` 翻转镜面 A/B/C |
@@ -82,7 +82,7 @@ cgs/
     │   ├── game.py              状态机、三处解谜规则、输入处理
     │   └── glview.py            GLFW 窗口 + GLSL 330 着色器 + 单四边形贴图（帧边界应用显示切换）
     ├── tools/make_screenshots.py 算法演示板与截图生成脚本
-    ├── tests/                    62 项自动化测试
+    ├── tests/                    67 项自动化测试
     └── docs/
         ├── 玩法介绍.md
         └── screenshots/          运行效果截图
@@ -115,7 +115,7 @@ cd prism-vault
 pip install -r requirements.txt
 python main.py                       # 打开游戏窗口（Windows 也可双击 play.bat）
 python main.py --gl-test             # 无窗口渲染一帧 → OpenGL 回读校验
-python -m unittest discover -s tests # 62 项自动化测试
+python -m unittest discover -s tests # 67 项自动化测试
 ```
 
 详细技术说明见 [prism-vault/README.md](prism-vault/README.md)。

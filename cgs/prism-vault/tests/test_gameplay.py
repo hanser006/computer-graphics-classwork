@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 import glfw
 
@@ -490,7 +491,8 @@ class GameplayTest(unittest.TestCase):
         v._preset_idx = 1
         v._fullscreen = False
         v._pending_res = None
-        v._pending_fs = False
+        v._pending_fs_target = None
+        v._maximize_queued = False
         applied = []
 
         def set_res(w, h):
@@ -512,6 +514,193 @@ class GameplayTest(unittest.TestCase):
         v._apply_pending()
         self.assertEqual(applied[-1], ("fs",))
         self.assertTrue(v._fullscreen)
+
+    def test_fullscreen_requests_are_target_based_and_idempotent(self):
+        """Rapid double toggles before the frame boundary cancel out cleanly, and
+        an explicit exit-fullscreen request never toggles back ON if already windowed."""
+        from prism.glview import GLView
+        v = GLView.__new__(GLView)
+        v.win = "fake-window"
+        v._win_size = (1280, 800)
+        v._fullscreen = False
+        v._pending_res = None
+        v._pending_fs_target = None
+        v._maximize_queued = False
+        calls = []
+        v.toggle_fullscreen = lambda: (calls.append("toggle"),
+                                       setattr(v, "_fullscreen", not v._fullscreen))
+        v.request_toggle_fullscreen()
+        v.request_toggle_fullscreen()             # ON then OFF before frame end
+        v._apply_pending()
+        self.assertEqual(calls, [])
+        self.assertFalse(v._fullscreen)
+        # Request exit while already windowed is a no-op (no accidental re-entry).
+        v.request_set_fullscreen(False)
+        v._apply_pending()
+        self.assertEqual(calls, [])
+        # Maximize callback only queues work; restore_window runs at frame boundary.
+        v._maximize_queued = True
+        v.request_set_fullscreen(True)
+        with unittest.mock.patch("prism.glview.glfw.restore_window") as rw:
+            v._apply_pending()
+        rw.assert_called_once()
+        self.assertTrue(v._fullscreen)
+        self.assertFalse(v._switching)
+
+    def test_set_resolution_while_fullscreen_applies_scale_once(self):
+        from prism.glview import GLView, preset_resolutions
+        presets = preset_resolutions()
+        target = presets[-1]
+        v = GLView.__new__(GLView)
+        v.win = None
+        v.fb_w, v.fb_h = 1280, 800
+        v._fullscreen = True
+        v._win_size = (2560, 1600)
+        v._last_preset_size = presets[1]
+        v._saved_window = ((0, 32), presets[1])
+        v._switching = False
+        scales = []
+        v._apply_scale = lambda s: scales.append(s)
+        v._place_in_work_area = lambda: None
+        v._enable_maximize_button = lambda: None
+        mode = unittest.mock.Mock(size=unittest.mock.Mock(width=2560, height=1600), refresh_rate=60)
+        with unittest.mock.patch("prism.glview.os_name_is_nt", return_value=False), \
+             unittest.mock.patch("prism.glview.glfw.set_window_size"), \
+             unittest.mock.patch("prism.glview.glfw.set_window_monitor"), \
+             unittest.mock.patch("prism.glview.glfw.get_primary_monitor", return_value="mon"), \
+             unittest.mock.patch("prism.glview.glfw.get_monitor_pos", return_value=(0, 0)), \
+             unittest.mock.patch("prism.glview.glfw.get_video_mode", return_value=mode), \
+             unittest.mock.patch("prism.glview.glfw.get_window_size", return_value=target):
+            v.set_resolution(*target)
+        self.assertFalse(v._fullscreen)
+        self.assertEqual(v._win_size, target)
+        self.assertEqual(scales, [target[0] / v.fb_w])
+
+    def test_escape_in_fullscreen_leaves_fullscreen_instead_of_quitting(self):
+        class FullDisp:
+            def __init__(self):
+                self.fs = True
+                self.set_to = []
+            def is_fullscreen(self):
+                return self.fs
+            def request_set_fullscreen(self, fs):
+                self.set_to.append(fs)
+                self.fs = fs
+
+        d = FullDisp()
+        g = Game(self.room, display=d)
+        g.reset_round("start")
+        g.on_key(glfw.KEY_ESCAPE, glfw.PRESS)
+        self.assertFalse(g.should_quit)
+        self.assertEqual(d.set_to, [False])
+        # Second ESC in windowed start screen quits as before.
+        g.on_key(glfw.KEY_ESCAPE, glfw.PRESS)
+        self.assertTrue(g.should_quit)
+        d2 = FullDisp()
+        g.reset_round("playing")
+        g.display = d2
+        g.on_key(glfw.KEY_ESCAPE, glfw.PRESS)
+        self.assertEqual(d2.set_to, [False])
+        self.assertEqual(g.state, "playing")
+
+    def test_room_rescale_is_fast_and_matches_framebuffer_shape(self):
+        from prism.raster import Framebuffer as FB
+        old_global = FB.GLOBAL_SCALE
+        try:
+            FB.set_global_scale(1.0)
+            room = RoomRenderer()
+            t0 = time.perf_counter()
+            room.rescale(2.0)
+            dt = time.perf_counter() - t0
+            self.assertLess(dt, 0.4)              # ~50ms Lanczos, no multi-second stall
+            self.assertEqual((room.cache.w, room.cache.h), (int(round(O.W * 2.0)), int(round(O.H * 2.0))))
+            self.assertEqual(room.cache.scale, 2.0)
+            self.assertEqual(room.bp_cache.scale, 2.0)
+            FB.set_global_scale(2.0)      # GLView._apply_scale sets global scale before rebuild
+            fb = Framebuffer(O.W, O.H)
+            g = Game(room)
+            g.reset_round("playing")
+            g.render(fb)                          # immediate frame matches fb shape
+            self.assertEqual(fb.px.shape, (room.cache.h, room.cache.w, 3))
+        finally:
+            FB.set_global_scale(old_global)
+
+    def test_all_keyboard_bindings_work_and_survive_modal_transitions(self):
+        """Exercise every documented key binding in every modal state so display
+        or fullscreen changes can never leave a key branch unreachable."""
+        g = Game(self.room)
+        P = glfw.PRESS
+        # Start: ENTER, KP_ENTER, SPACE all enter intro
+        for k in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER, glfw.KEY_SPACE):
+            g.reset_round("start")
+            g.on_key(k, P)
+            self.assertEqual(g.state, "intro")
+        # Story pages: SPACE reveals then advances; RIGHT / D / ENTER advance
+        for k in (glfw.KEY_SPACE, glfw.KEY_ENTER, glfw.KEY_KP_ENTER, glfw.KEY_RIGHT, glfw.KEY_D):
+            g.reset_round("start")
+            g._enter_intro()
+            g.on_key(k, P)   # reveal page 0
+            self.assertEqual(g.story_page, 0)
+            g.on_key(k, P)   # advance to page 1
+            self.assertEqual(g.story_page, 1)
+            # release/repeat events must be ignored
+            g.on_key(k, glfw.RELEASE)
+            self.assertEqual(g.story_page, 1)
+        # Core modal: WASD / arrows / Q / E rotate the right axes
+        g.reset_round("playing")
+        g._open_core()
+        for key, axis, sign in ((glfw.KEY_A, "yaw", -1), (glfw.KEY_LEFT, "yaw", -1),
+                               (glfw.KEY_D, "yaw", 1), (glfw.KEY_RIGHT, "yaw", 1),
+                               (glfw.KEY_W, "pitch", 1), (glfw.KEY_UP, "pitch", 1),
+                               (glfw.KEY_S, "pitch", -1), (glfw.KEY_DOWN, "pitch", -1),
+                               (glfw.KEY_Q, "roll", -1), (glfw.KEY_E, "roll", 1)):
+            before = g.core[axis]
+            g.on_key(key, P)
+            self.assertAlmostEqual((g.core[axis] - before) % 360.0,
+                                   (sign * CORE_STEP) % 360.0, places=4)
+        # Relay modal: 1/2/3 and numpad 1/2/3 toggle mirrors 0/1/2
+        g.reset_round("playing")
+        g._open_relay()
+        for k, idx in ((glfw.KEY_1, 0), (glfw.KEY_2, 1), (glfw.KEY_3, 2),
+                       (glfw.KEY_KP_1, 0), (glfw.KEY_KP_2, 1), (glfw.KEY_KP_3, 2)):
+            before = tuple(g.relay["mirrors"])
+            g.on_key(k, P)
+            after = tuple(g.relay["mirrors"])
+            self.assertNotEqual(before[idx], after[idx], f"relay key {k} did not flip mirror {idx}")
+            self.assertEqual(before[:idx] + before[idx + 1:], after[:idx] + after[idx + 1:])
+            g.on_key(k, P)   # toggle back
+            self.assertEqual(tuple(g.relay["mirrors"]), before)
+        # Pillar modal: 1/2/3 and numpad 1/2/3 spin matching ring only
+        g.reset_round("playing")
+        g._open_pillar()
+        for k, idx in ((glfw.KEY_1, 0), (glfw.KEY_2, 1), (glfw.KEY_3, 2),
+                       (glfw.KEY_KP_1, 0), (glfw.KEY_KP_2, 1), (glfw.KEY_KP_3, 2)):
+            r0 = list(g.pillar["rings"])
+            g.on_key(k, P)
+            r1 = list(g.pillar["rings"])
+            self.assertNotEqual(r1[idx], r0[idx], f"pillar key {k} did not spin ring {idx}")
+            for j in range(3):
+                if j != idx:
+                    self.assertEqual(r1[j], r0[j])
+        # Global keys: H hint, TAB mode, F1 help return stack
+        g.reset_round("playing")
+        m0 = g.mode
+        g.on_key(glfw.KEY_TAB, P)
+        self.assertNotEqual(g.mode, m0)
+        h0 = g.hint
+        g.on_key(glfw.KEY_H, P)
+        self.assertEqual(g.hint, not h0)
+        # ESC closes settings and help to their origin state
+        g._open_settings()
+        g.on_key(glfw.KEY_ESCAPE, P)
+        self.assertEqual(g.state, "playing")
+        g._open_help()
+        g.on_key(glfw.KEY_ESCAPE, P)
+        self.assertEqual(g.state, "playing")
+        # R from modal resets round into playing
+        g._open_pillar()
+        g.on_key(glfw.KEY_R, P)
+        self.assertEqual(g.state, "playing")
 
     def test_pillar_needs_all_three_rings(self):
         g = self.game

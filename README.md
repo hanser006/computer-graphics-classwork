@@ -23,8 +23,8 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
   2. *Light Relay* — flip three mirrors (`1`, `2`, `3`) to guide a beam onto the receiver.
   3. *Prism Pillar* — spin three rune rings (`1`/`2`/`3` or click) around the central column to match the wall banner order (cyan / amber / cream); rings wrap around the shaft with proper front/back occlusion.
 - **Story & UI**: 4-page prologue, 3-page epilogue and an ending summary, with 7 illustrations drawn purely from primitives (no image assets); simplified title screen (icon cards + start/display-settings buttons), HUD with three seal badges, hint system, survival manual, blueprint/halftone mode toggle, clean sci-fi chamfered panels.
-- **Controls**: mouse click to interact; `TAB` toggle halftone/blueprint, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` back/skip.
-- **Quality assurance**: 62 automated unit tests plus an OpenGL readback verification (`--gl-test`).
+- **Controls**: mouse click to interact; `TAB` toggle halftone/blueprint, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` leave fullscreen first (in fullscreen on title/room) or back/skip. IME stays in English mode on the game window so hotkeys are never swallowed by Chinese candidate popups.
+- **Quality assurance**: 67 automated unit tests plus an OpenGL readback verification (`--gl-test`).
 
 ### Repository Layout
 
@@ -36,7 +36,7 @@ cgs/
     ├── play.bat              # One-click Windows launcher
     ├── requirements.txt
     ├── prism/                # Rasterizer, transforms, font, meshes, room, story, UI, game, OpenGL view
-    ├── tests/                # 62 automated tests
+    ├── tests/                # 67 automated tests
     ├── tools/                # Screenshot generator
     └── docs/                 # Gameplay guide and screenshots
 ```
@@ -50,7 +50,7 @@ cd cgs/prism-vault
 pip install -r requirements.txt
 python main.py                       # launch the game (or double-click play.bat)
 python main.py --gl-test             # render one frame and verify OpenGL readback
-python -m unittest discover -s tests # run 62 automated tests
+python -m unittest discover -s tests # run 67 automated tests
 ```
 
 ---
@@ -98,3 +98,13 @@ Third puzzle (prism pillar), sci-fi UI cleanup, prologue fixes, and stability ha
 15. **Deferred display mode changes (frame-boundary application)** — `F2`/`F11` and settings-panel buttons now queue resolution/fullscreen requests (`request_resolution`/`request_cycle_resolution`/`request_toggle_fullscreen`) that `GLView.run` applies once per frame outside GLFW callbacks, avoiding re-entrant Win32 window mode changes (`prism/glview.py`, `prism/game.py`).
 16. **Runtime hardening & diagnostics** — Frame-loop errors are rate-limited, clear UI caches and still present so a single bad frame cannot freeze the window; `poll_events` guarded; polygon scan range clamped to the framebuffer to prevent huge-coordinate stalls; text colors normalized; `faulthandler` enabled and full tracebacks printed (`prism/glview.py`, `prism/raster.py`, `prism/font.py`, `main.py`).
 17. **Tests, screenshots & docs updated** — 62 automated tests pass (new coverage for pillar puzzle, space mashing from title screen, screen-switch paging, glyph runs, polygon clamping, queued display changes). Regenerated `docs/screenshots/` via the updated `tools/make_screenshots.py` (now includes `07b_pillar.png`, `07c_pillar_solved.png` and uses the start button + three seals flow) plus `--gl-test`; updated all three READMEs and `docs/玩法介绍.md`.
+
+### 2026-12-24 21:35 — Author: hanser006
+
+Fullscreen enter/exit freeze & ghost-window fix, and cross-state hotkey hardening:
+
+18. **Native Win32 borderless fullscreen (no DWM ghost frame)** — Replaced `glfw.set_window_monitor` on Windows with direct `SetWindowLongW` (`WS_POPUP`) + `SetWindowPos` (`SWP_FRAMECHANGED`). Previously `_enable_maximize_button` modified `GWL_STYLE` behind GLFW's style cache, causing DWM to composite a stale windowed frame on a black background after repeated fullscreen switches while `GetWindowRect` already reported fullscreen. Exiting fullscreen restores exact client size via `glfw.set_window_size`, handles maximized windows safely, and `_enable_maximize_button` now skips redundant `SetWindowPos` calls (`prism/glview.py`).
+19. **Non-blocking render-scale switches** — `main.py` `rebuild` now reuses one `RoomRenderer` and calls `RoomRenderer.rescale(scale)` (Lanczos resize of the static room caches in ~50 ms) instead of rebuilding `RoomRenderer` from scratch (~1.5 s per rebuild at 2x scale). Dynamic props, beams, HUD and text still render natively at full pixel density; static caches keep shapes matched to the live framebuffer so `present` never stalls (`prism/room.py`, `main.py`, `prism/glview.py`).
+20. **Idempotent display queue & maximize callback deferral** — Added `request_set_fullscreen` and target-based `request_toggle_fullscreen` so rapid/repeated toggles converge to one target state; `on_maximize` only queues the transition (applied outside `poll_events`); `_apply_pending` applies resolution + fullscreen without double toggles, and `set_resolution` while fullscreen exits fullscreen and applies scale once (`prism/glview.py`).
+21. **ESC behavior in fullscreen & Chinese IME hotkey protection** — In fullscreen, `ESC` on the title screen or in the room leaves fullscreen instead of quitting the game or opening help behind the user's back. Game window IME open status is set to English mode (`ImmSetOpenStatus(himc, False)`) on creation, fullscreen switch and focus gain (only this window's input context is affected), preventing Chinese IME candidate popups from swallowing `H`/`R`/`W`/`D`/`A`/`Q`/`E` and `1`–`3` (`prism/game.py`, `prism/glview.py`).
+22. **Tests & docs updated** — Expanded suite from 62 to **67 tests** (idempotent fullscreen queueing, maximize queueing, single scale rebuild on resolution change, ESC in fullscreen, fast `RoomRenderer.rescale` shape match, exhaustive keyboard bindings across modal states). Verified in real `main.py` external processes: 19/19 fullscreen/size/DWM-frame assertions and 33/33 multi-key matrix across windowed/fullscreen/modals pass. Updated all three READMEs and `docs/玩法介绍.md`.

@@ -56,6 +56,29 @@ class RoomRenderer:
         self._build_normal()
         self._build_blueprint()
 
+    # ------------------------------------------------------- cache rescaling
+    def _resized_cache(self, src: Framebuffer, scale: float, bg) -> Framebuffer:
+        out = Framebuffer(W, H, bg, scale=scale)
+        if src.w == out.w and src.h == out.h:
+            out.px[:] = src.px
+        else:
+            from PIL import Image
+            import numpy as np
+            # Lanczos upscale of the STATIC layer only (~50ms): all dynamic props,
+            # beams and HUD/text are still rasterized natively at full pixel density.
+            # Avoids the 1.5s pure-Python re-rasterization stall on fullscreen enter.
+            img = Image.fromarray(src.px, "RGB").resize((out.w, out.h), Image.Resampling.LANCZOS)
+            out.px[:] = np.asarray(img, dtype=np.uint8)
+        return out
+
+    def rescale(self, scale: float) -> None:
+        """Rescale static caches to *scale* synchronously in ~50ms (no threads)."""
+        scale = max(0.5, float(scale))
+        if self.cache.scale != scale:
+            self.cache = self._resized_cache(self.cache, scale, T.BG)
+        if self.bp_cache is not None and self.bp_cache.scale != scale:
+            self.bp_cache = self._resized_cache(self.bp_cache, scale, (10, 17, 38))
+
     # ------------------------------------------------------------------ helpers
     def left(self, u: float, v: float) -> tuple[float, float]:
         """Point on the left wall in portal-local coordinates (u along y, v up)."""
@@ -163,8 +186,8 @@ class RoomRenderer:
         fb.fill_circle(lx, ly + 2, 4, (255, 248, 224))
 
     # ------------------------------------------------------------------ static halftone cache
-    def _build_normal(self) -> None:
-        fb = self.cache
+    def _build_normal(self, fb: Framebuffer | None = None) -> None:
+        fb = self.cache if fb is None else fb
         P = self.P
         fb.clear(T.BG)
         # deep-space backdrop outside the room
@@ -419,8 +442,8 @@ class RoomRenderer:
         fb.vignette(0.40, (12, 8, 28))
 
     # ------------------------------------------------------------------ static blueprint cache
-    def _build_blueprint(self) -> None:
-        fb = self.bp_cache
+    def _build_blueprint(self, fb: Framebuffer | None = None) -> None:
+        fb = self.bp_cache if fb is None else fb
         P = self.P
         fb.clear((10, 17, 38))
         # blueprint grid

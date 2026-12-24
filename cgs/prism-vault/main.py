@@ -114,8 +114,16 @@ def main(argv=None) -> int:
     state = {"room": None, "game": None, "fb": None}
 
     def rebuild(scale: float) -> Framebuffer:
-        """Rebuild all framebuffers at the new render scale (real resolution change)."""
-        state["room"] = RoomRenderer()
+        """Allocate a framebuffer at the new render scale without stalling the window.
+
+        Static room caches stay on the same RoomRenderer: rescale() upscales them
+        immediately (milliseconds) and re-rasterizes natively in the background,
+        instead of blocking every fullscreen/resolution switch for seconds.
+        """
+        if state["room"] is not None:
+            state["room"].rescale(scale)
+        else:
+            state["room"] = RoomRenderer()
         state["fb"] = Framebuffer(O.W, O.H)
         game = state["game"]
         if game is not None:

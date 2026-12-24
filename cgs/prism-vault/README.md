@@ -13,7 +13,7 @@ python main.py                    # 打开游戏窗口（默认 960x600 或 1280
 python main.py --res 1920x1200    # 以指定预设分辨率启动（固定大小窗口）
 python main.py --fullscreen       # 全屏启动
 python main.py --gl-test          # 无窗口渲染一帧 → OpenGL 回读校验 → 保存 docs/screenshots/gl_live.png
-python -m unittest discover -s tests   # 62 项自动化测试
+python -m unittest discover -s tests   # 67 项自动化测试
 python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的全部截图
 ```
 
@@ -39,11 +39,11 @@ python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的�
 | --- | --- |
 | 鼠标左键 | 点击物体 / 按钮 / 镜面 / 色环（标题页仅点“推开那扇门”进入） |
 | `Space` / `Enter` / `→` | 序章与尾声翻页（文字没打完时第一次按下先显示整页） |
-| `ESC` | 序章/尾声跳过；关闭弹窗 / 返回上一级；标题页退出 |
+| `ESC` | 全屏下在标题页/房间先退出全屏（不退出游戏）；序章/尾声跳过；关闭弹窗 / 返回上一级；窗口模式标题页退出 |
 | `TAB` | 半调模式 ↔ 蓝图模式 |
 | `H` | 提示（房间标注 + 弹窗内精确提示） |
 | `F1` | 生存手册（目标、操作、渲染管线） |
-| `F2` / `F11` | 循环切换预设分辨率 / 全屏 ↔ 固定窗口切换（请求在帧边界统一执行） |
+| `F2` / `F11` | 循环切换预设分辨率（全屏下按 `F2` 退回窗口并切档）/ 全屏 ↔ 固定窗口切换（请求在帧边界统一执行；游戏窗口自动保持输入法英文模式，防中文 IME 吞键） |
 | `R` | 重开本局 |
 | 核心弹窗 | `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚（每步 15°） |
 | 光路弹窗 | `1` `2` `3` 翻转镜面 A/B/C |
@@ -88,7 +88,7 @@ prism-vault/
 ├── tools/make_screenshots.py 算法演示板与全部截图的生成脚本
 ├── tests/
 │   ├── test_raster.py       18 项：直线/圆/椭圆/填充/裁剪/矩阵/多面体/字库/扫描线范围钳制
-│   ├── test_gameplay.py     32 项：点击按键驱动的完整三封印通关、棱镜柱玩法、序章/尾声导航、镜像枚举、渲染耗时
+│   ├── test_gameplay.py     37 项：点击按键驱动的完整三封印通关、棱镜柱玩法、序章/尾声导航、镜像枚举、渲染耗时
 │   └── test_font.py         12 项：混排宽度、中文点阵与游程格式、基线对齐、阴影
 └── docs/
     ├── 玩法介绍.md
@@ -120,7 +120,7 @@ prism-vault/
 ## 测试与验证
 
 ```
-Ran 62 tests in ~2.9s — OK
+Ran 67 tests in ~3.5s — OK
 OpenGL: 3.3.0 NVIDIA 621.47 | NVIDIA GeForce RTX 4060 Laptop GPU | GLSL 3.30
 glGetError=0  readback=1280x800  warm_pixels=288940
 ```

@@ -67,14 +67,32 @@ def _work_area() -> tuple[int, int]:
     """Primary monitor work-area size in pixels (Windows), with glfw fallback."""
     try:
         import ctypes
-        u32 = ctypes.windll.user32
-        return u32.GetSystemMetrics(16), u32.GetSystemMetrics(17)  # SM_CX/CYWORKAREA
+        from ctypes import wintypes
+
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                        ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+        r = RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
+            w, h = int(r.right - r.left), int(r.bottom - r.top)
+            if w > 0 and h > 0:
+                return w, h
     except Exception:
+        pass
+    try:
         mon = glfw.get_primary_monitor()
         if mon:
             m = glfw.get_video_mode(mon)
             return m.size.width, m.size.height
-        return 1280, 800
+    except Exception:
+        pass
+    return 1280, 800
+
+
+def os_name_is_nt() -> bool:
+    import os
+    return os.name == "nt"
 
 
 def preset_resolutions() -> list[tuple[int, int]]:
@@ -101,11 +119,16 @@ class GLView:
         self._preset_idx = presets.index(self._win_size) if self._win_size in presets else 0
         self._fullscreen = False
         self._saved_window = None
+        self._switching = False
+        self._maximize_queued = False
+        self._last_preset_size = tuple(self._win_size)
         # Display mode changes requested from input callbacks (F2/F11, settings
-        # buttons) are queued here and executed at the frame boundary instead of
-        # re-entering Win32 window creation in the middle of poll_events().
+        # buttons, maximize button) are queued here and executed at the frame
+        # boundary instead of re-entering Win32 inside poll_events().  Fullscreen
+        # requests store an explicit target state (idempotent, never a blind
+        # toggle counter that can get out of sync with the real window).
         self._pending_res: tuple[int, int] | None = None
-        self._pending_fs = False
+        self._pending_fs_target: bool | None = None
         self._scale = self._win_size[0] / self.fb_w
         self._glfw_error = ""
         from .raster import Framebuffer
@@ -127,6 +150,7 @@ class GLView:
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)
         self._enable_maximize_button()
+        self._disable_ime()
 
         self.gl_info = {
             "version": self._gl_str(0x1F02),
@@ -188,12 +212,37 @@ class GLView:
             WS_MAXIMIZEBOX = 0x00010000
             WS_MINIMIZEBOX = 0x00020000
             style = user32.GetWindowLongW(hwnd, GWL_STYLE)
+            if (style & WS_MAXIMIZEBOX) and (style & WS_MINIMIZEBOX):
+                return
             style |= WS_MAXIMIZEBOX | WS_MINIMIZEBOX
             user32.SetWindowLongW(hwnd, GWL_STYLE, style)
             # SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
             user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0020)
         except Exception:
             pass
+
+    def _disable_ime(self) -> None:
+        """Switch the window's IME context to closed (English) mode on Windows.
+
+        With Microsoft Pinyin open in Chinese mode, letter keys (H / R / W / D)
+        and digits (1-3) get swallowed into candidate windows.  Closing the IME
+        open-status keeps the HIMC associated (so TSF still routes Space, Tab and
+        function keys normally) but stops Chinese composition popups.
+        """
+        if os_name_is_nt():
+            try:
+                imm = ctypes.windll.imm32
+                imm.ImmGetContext.restype = ctypes.c_void_p
+                imm.ImmGetContext.argtypes = [ctypes.c_void_p]
+                imm.ImmSetOpenStatus.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                imm.ImmReleaseContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                hwnd = ctypes.c_void_p(glfw.get_win32_window(self.win))
+                himc = imm.ImmGetContext(hwnd)
+                if himc:
+                    imm.ImmSetOpenStatus(himc, 0)
+                    imm.ImmReleaseContext(hwnd, himc)
+            except Exception:
+                pass
 
     def _viewport(self, fb) -> tuple[int, int, int, int]:
         """Return (x, y, w, h) of the physical framebuffer inside the window,
@@ -225,6 +274,9 @@ class GLView:
         from .raster import Framebuffer
         Framebuffer.set_global_scale(self._scale)
         pw, ph = int(round(self.fb_w * self._scale)), int(round(self.fb_h * self._scale))
+        if getattr(self, "_tex_size", None) == (pw, ph) and getattr(self, "fb", None) is not None:
+            return
+        self._tex_size = (pw, ph)
         glfw.make_context_current(self.win)
         glBindTexture(GL_TEXTURE_2D, self.tex)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, pw, ph, 0, GL_RGB, GL_UNSIGNED_BYTE, None)
@@ -249,8 +301,9 @@ class GLView:
         if (w, h) not in preset_resolutions():
             raise ValueError(f"Unsupported resolution {w}x{h}; choose from {preset_resolutions()}")
         if self._fullscreen:
-            self.toggle_fullscreen()
+            self._set_fullscreen(False, apply_scale=False)
         self._preset_idx = preset_resolutions().index((w, h))
+        self._last_preset_size = (w, h)
         glfw.set_window_size(self.win, w, h)
         self._win_size = (w, h)
         self._place_in_work_area()
@@ -276,42 +329,183 @@ class GLView:
         self._pending_res = presets[(idx + 1) % len(presets)]
 
     def request_toggle_fullscreen(self) -> None:
-        """Queue a fullscreen toggle for the next frame boundary."""
-        self._pending_fs = not self._pending_fs
+        """Queue a fullscreen toggle relative to the latest pending target."""
+        pending = getattr(self, "_pending_fs_target", None)
+        target = pending if pending is not None else self._fullscreen
+        self._pending_fs_target = not target
+
+    def request_set_fullscreen(self, fs: bool) -> None:
+        """Queue an explicit fullscreen target (idempotent)."""
+        self._pending_fs_target = bool(fs)
 
     def _apply_pending(self) -> None:
         """Apply queued display changes outside any GLFW callback."""
         pending_res, self._pending_res = self._pending_res, None
-        pending_fs, self._pending_fs = self._pending_fs, False
-        if pending_res is not None:
-            if pending_res not in preset_resolutions():
-                raise ValueError(f"Unsupported resolution {pending_res}")
-            if self._fullscreen or pending_res != self._win_size:
+        pending_target = getattr(self, "_pending_fs_target", None)
+        self._pending_fs_target = None
+        maximize_queued = getattr(self, "_maximize_queued", False)
+        self._maximize_queued = False
+        if pending_res is not None and pending_res not in preset_resolutions():
+            raise ValueError(f"Unsupported resolution {pending_res}")
+        target_fs = self._fullscreen if pending_target is None else pending_target
+        # Nothing to do: avoids redundant window rebuilds and DWM surface churn.
+        if pending_res is None and target_fs == self._fullscreen:
+            return
+        self._switching = True
+        try:
+            if maximize_queued and not self._fullscreen:
+                # restore_window() outside the GLFW callback (never inside WM_SIZE)
+                glfw.restore_window(self.win)
+            if pending_res is not None and pending_target is None:
+                # F2 / resolution preset button implies a windowed preset: leave
+                # fullscreen (if active) and apply the new size in ONE pass.
                 self.set_resolution(*pending_res)
-        if pending_fs:
-            self.toggle_fullscreen()
+            elif pending_target is not None and pending_target != self._fullscreen:
+                self.toggle_fullscreen()
+        finally:
+            self._switching = False
 
     def toggle_fullscreen(self) -> None:
         """Toggle borderless fullscreen; render scale matches the monitor."""
+        self._set_fullscreen(not self._fullscreen)
+
+    def _monitor_bounds(self) -> tuple[int, int, int, int]:
+        """(x, y, w, h) of the monitor containing our window (virtual coords)."""
+        if os_name_is_nt():
+            try:
+                from ctypes import wintypes
+
+                class RECT(ctypes.Structure):
+                    _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                                ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+                class MONITORINFO(ctypes.Structure):
+                    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
+                                ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+
+                u32 = ctypes.windll.user32
+                hwnd = glfw.get_win32_window(self.win)
+                hmon = u32.MonitorFromWindow(hwnd, 1)  # MONITOR_DEFAULTTOPRIMARY
+                mi = MONITORINFO()
+                mi.cbSize = ctypes.sizeof(MONITORINFO)
+                if u32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                    r = mi.rcMonitor
+                    return (int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top))
+            except Exception:
+                pass
+        monitor = glfw.get_primary_monitor()
+        if monitor:
+            mode = glfw.get_video_mode(monitor)
+            mx, my = glfw.get_monitor_pos(monitor)
+            return (mx, my, mode.size.width, mode.size.height)
+        return (0, 0, 2560, 1600)
+
+    def _set_fullscreen(self, fs: bool, apply_scale: bool = True) -> None:
+        """Enter/leave borderless fullscreen.
+
+        On Windows we switch styles + SetWindowPos directly instead of
+        glfw.set_window_monitor: GLFW caches GWL_STYLE internally, and our extra
+        WS_MAXIMIZEBOX tweak made its cache diverge across repeated switches,
+        which left DWM compositing a stale window frame on a black screen.
+        """
+        if fs == self._fullscreen:
+            return
         monitor = glfw.get_primary_monitor()
         if not monitor:
             return
-        mode = glfw.get_video_mode(monitor)
-        if not self._fullscreen:
-            self._saved_window = glfw.get_window_pos(self.win), glfw.get_window_size(self.win)
-            glfw.set_window_monitor(self.win, monitor, 0, 0, mode.size.width, mode.size.height, mode.refresh_rate)
-            self._fullscreen = True
-            self._win_size = (mode.size.width, mode.size.height)
-            self._apply_scale(min(mode.size.width / self.fb_w, mode.size.height / self.fb_h))
-        else:
-            pos, size = self._saved_window
-            glfw.set_window_monitor(self.win, None, pos[0], pos[1], size[0], size[1], 0)
-            self._fullscreen = False
-            self._win_size = size
-            self._place_in_work_area()
-            # set_window_monitor() rebuilds the Win32 style and clears WS_MAXIMIZEBOX.
-            self._enable_maximize_button()
-            self._apply_scale(size[0] / self.fb_w)
+        mx, my, mw, mh = self._monitor_bounds()
+        was_switching = self._switching
+        self._switching = True
+        try:
+            if not self._fullscreen:
+                # Prefer WINDOWPLACEMENT.rcNormalPosition (the true normal rect even
+                # when triggered from a maximized window / maximize button).
+                size, pos = self._last_preset_size, None
+                if os_name_is_nt():
+                    try:
+                        from ctypes import wintypes
+
+                        class RECT(ctypes.Structure):
+                            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                                        ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+                        class WINDOWPLACEMENT(ctypes.Structure):
+                            _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT),
+                                        ("showCmd", wintypes.UINT), ("ptMinPosition", wintypes.POINT),
+                                        ("ptMaxPosition", wintypes.POINT), ("rcNormalPosition", RECT)]
+
+                        u32 = ctypes.windll.user32
+                        hwnd = glfw.get_win32_window(self.win)
+                        wp = WINDOWPLACEMENT()
+                        wp.length = ctypes.sizeof(WINDOWPLACEMENT)
+                        if u32.GetWindowPlacement(hwnd, ctypes.byref(wp)):
+                            r = wp.rcNormalPosition
+                            pos = (int(r.left), int(r.top))
+                        if not u32.IsZoomed(hwnd):
+                            size = tuple(glfw.get_window_size(self.win))  # client size
+                    except Exception:
+                        pos, size = None, self._last_preset_size
+                if pos is None:
+                    pos, size = glfw.get_window_pos(self.win), glfw.get_window_size(self.win)
+                if size[0] <= 0 or size[1] <= 0 or size[0] >= mw or size[1] >= mh:
+                    size = self._last_preset_size
+                pos = (max(mx, min(int(pos[0]), mx + mw - size[0])),
+                       max(my + 32, min(int(pos[1]), my + mh - size[1] - 8)))
+                self._saved_window = (pos, size)
+                # Set state flags BEFORE Win32 so synchronous callbacks see the new mode.
+                self._fullscreen = True
+                self._win_size = (mw, mh)
+                try:
+                    if os_name_is_nt():
+                        u32 = ctypes.windll.user32
+                        hwnd = glfw.get_win32_window(self.win)
+                        self._win32_saved_style = u32.GetWindowLongW(hwnd, -16)
+                        style = (self._win32_saved_style & ~0x00CF0000 & ~0x01000000) | 0x80000000
+                        u32.SetWindowLongW(hwnd, -16, style)
+                        # SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOOWNERZORDER
+                        u32.SetWindowPos(hwnd, 0, int(mx), int(my), int(mw), int(mh), 0x0004 | 0x0010 | 0x0020 | 0x0200)
+                    else:
+                        glfw.set_window_monitor(self.win, monitor, mx, my, mw, mh, 0)
+                except Exception:
+                    self._fullscreen = False
+                    self._win_size = size
+                    raise
+                self._disable_ime()
+                if apply_scale:
+                    self._apply_scale(min(mw / self.fb_w, mh / self.fb_h))
+            else:
+                saved = self._saved_window
+                if saved is not None:
+                    pos, size = saved
+                else:
+                    size = self._last_preset_size
+                    pos = (mx + max(0, (mw - size[0]) // 2), my + max(32, (mh - size[1]) // 2))
+                if (size[0] <= 0 or size[1] <= 0 or size[0] >= mw or size[1] >= mh
+                        or size not in preset_resolutions()):
+                    size = self._last_preset_size
+                self._fullscreen = False
+                self._win_size = (int(size[0]), int(size[1]))
+                if os_name_is_nt():
+                    u32 = ctypes.windll.user32
+                    hwnd = glfw.get_win32_window(self.win)
+                    style = getattr(self, "_win32_saved_style", 0)
+                    if not style:
+                        style = 0x16CB0000  # overlapped caption + sysmenu + min/max box
+                    u32.SetWindowLongW(hwnd, -16, style)
+                    u32.SetWindowPos(hwnd, 0, int(pos[0]), int(pos[1]), 0, 0,
+                                     0x0001 | 0x0004 | 0x0010 | 0x0020 | 0x0200)  # SWP_NOSIZE + frame
+                    # Restore exact CLIENT size (AdjustWindowRectEx accounts for borders/caption).
+                    glfw.set_window_size(self.win, int(size[0]), int(size[1]))
+                else:
+                    glfw.set_window_monitor(self.win, None, int(pos[0]), int(pos[1]), int(size[0]), int(size[1]), 0)
+                self._place_in_work_area()
+                self._enable_maximize_button()
+                self._win_size = tuple(glfw.get_window_size(self.win))
+                self._disable_ime()
+                if apply_scale:
+                    self._apply_scale(self._win_size[0] / self.fb_w)
+        finally:
+            self._switching = was_switching
 
     def _build_program(self) -> int:
         vs = glCreateShader(GL_VERTEX_SHADER)
@@ -391,20 +585,25 @@ class GLView:
 
         @_safe
         def on_maximize(_win, maximized):
-            # Clicking the title-bar maximize button switches to true fullscreen,
-            # keeping the two-mode (fixed-size / fullscreen) design.
-            if maximized and not self._fullscreen and not getattr(self, "_switching", False):
-                self._switching = True
-                try:
-                    glfw.restore_window(self.win)
-                    self.toggle_fullscreen()
-                finally:
-                    self._switching = False
+            # Never call restore_window / set_window_monitor inside the callback:
+            # queue the transition and apply it at the frame boundary.
+            if maximized and not self._fullscreen and not self._switching:
+                self._maximize_queued = True
+                self.request_set_fullscreen(True)
 
         glfw.set_key_callback(self.win, on_key)
         glfw.set_cursor_pos_callback(self.win, on_cursor)
         glfw.set_mouse_button_callback(self.win, on_mouse)
         glfw.set_window_maximize_callback(self.win, on_maximize)
+
+        @_safe
+        def on_focus(_win, focused):
+            # Coming back from Alt+Tab / clicking into the window: ensure Chinese IME
+            # stays in English mode so H/R/W/D and 1/2/3 never open candidate popups.
+            if focused:
+                self._disable_ime()
+
+        glfw.set_window_focus_callback(self.win, on_focus)
 
     # ------------------------------------------------------------------ frame
     def present(self, fb, swap: bool = True) -> None:
