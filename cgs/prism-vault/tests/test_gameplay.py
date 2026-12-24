@@ -80,8 +80,8 @@ class GameplayTest(unittest.TestCase):
         g = self.game
         self.assertEqual(g.state, "start")
 
-        # Start screen: clicking anywhere opens the prologue, not the room
-        self.click(640, 400)
+        # Start screen: clicking the start button opens the prologue, not the room
+        self.click(*O.start_btn_center())
         self.assertEqual(g.state, "intro")
         self.assertFalse(g.started)
         # Prologue: 4 pages; the first press reveals the page, the second turns it
@@ -304,7 +304,7 @@ class GameplayTest(unittest.TestCase):
 
     def test_intro_escape_skips_to_play(self):
         g = self.game
-        self.click(640, 400)
+        self.click(*O.start_btn_center())
         self.assertEqual(g.state, "intro")
         self.press(glfw.KEY_ESCAPE)
         self.assertEqual(g.state, "playing")
@@ -313,7 +313,7 @@ class GameplayTest(unittest.TestCase):
 
     def test_story_click_reveals_then_turns_page_and_skip_button_works(self):
         g = self.game
-        self.click(640, 400)
+        self.click(*O.start_btn_center())
         self.assertEqual(g.state, "intro")
         self.advance(0.12)                            # typewriter is mid-page
         self.click(640, 400)                          # first click: reveal everything
@@ -373,6 +373,24 @@ class GameplayTest(unittest.TestCase):
     def test_start_screen_ignores_mouse_buttons(self):
         g = self.game
         g.on_mouse_down(640, 400, button=1)
+        self.assertEqual(g.state, "start")
+
+    def test_start_screen_only_start_button_enters_game(self):
+        g = self.game
+        # Clicking blank areas on the title screen must not enter the game.
+        for x, y in ((100, 100), (640, 400), (640, 250)):
+            self.click(x, y)
+            self.assertEqual(g.state, "start")
+        # Only the dedicated start button enters the prologue.
+        self.click(*O.start_btn_center())
+        self.assertEqual(g.state, "intro")
+
+    def test_start_screen_settings_button(self):
+        g = self.game
+        x, y, w, h = O.START_SETTINGS_BTN
+        self.click(x + w / 2, y + h / 2)
+        self.assertEqual(g.state, "settings")
+        self.press(glfw.KEY_ESCAPE)
         self.assertEqual(g.state, "start")
 
     # ---------------------------------------------------------------- puzzle maths
@@ -444,7 +462,7 @@ class GameplayTest(unittest.TestCase):
         shot("start")
         # Prologue: each page's static layer is composed once and then cached, so the
         # first render of a page is warmed up untimed and the steady-state frames timed.
-        self.click(640, 400)
+        self.click(*O.start_btn_center())
         self.assertEqual(g.state, "intro")
         for i in range(4):
             g.render(self.fb)                         # untimed: one-time page composition

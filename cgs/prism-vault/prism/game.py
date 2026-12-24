@@ -12,7 +12,7 @@ from . import theme as T
 from .overlays import (
     CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID, MIRROR_CELLS,
     SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
-    SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS,
+    SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS, START_SETTINGS_BTN,
     cell_center, grid_rect, mirror_center, point_in_circle, point_in_rect,
 )
 from .raster import Framebuffer, clip_line_cohen_sutherland
@@ -402,6 +402,8 @@ class Game:
         if self.state == "start":
             if point_in_rect(x, y, START_BTN):
                 self.hover_button = "start_enter"
+            elif point_in_rect(x, y, START_SETTINGS_BTN):
+                self.hover_button = "start_settings"
             return
         if self.state == "playing":
             for key in PILL_RECTS:
@@ -472,7 +474,10 @@ class Game:
             return
         self.on_mouse_move(x, y)
         if self.state == "start":
-            self._enter_intro()
+            if self.hover_button == "start_settings":
+                self._open_settings()
+            elif self.hover_button == "start_enter":
+                self._enter_intro()
         elif self.state in ("intro", "ending"):
             if self.hover_button == "story_skip":
                 self._story_skip()

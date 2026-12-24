@@ -54,6 +54,12 @@ RES_BUTTONS = [(282 + i * 190, 262, 178, 48) for i in range(5)]
 SETTINGS_FS_BTN = (282, 420, 456, 50)
 
 START_BTN = (490, 562, 300, 50)
+START_SETTINGS_BTN = (540, 518, 200, 36)  # title-screen display settings button
+
+
+def start_btn_center() -> tuple[float, float]:
+    x, y, w, h = START_BTN
+    return x + w / 2.0, y + h / 2.0
 
 CORE_PANEL = (130, 84, 1020, 632)
 CORE_VIEW = (164, 188, 546, 454)
@@ -252,13 +258,15 @@ def build_start(fb: Framebuffer, game) -> None:
             draw_diamond(fb, cx + card_w + gap // 2, cy + card_h // 2, 5, fill=T.AMBER)
 
     draw_text(fb, 640, 496, "[点击] 物体与按钮   [TAB] 蓝图   [H] 提示   [F1] 手册", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 636, "按 ENTER 或点击任意处开始  //  序章可随时按 ESC 跳过", T.DIM, scale=2, align="center")
+    draw_text(fb, 640, 636, "按 ENTER 或点击「推开那扇门」开始  //  序章可随时按 ESC 跳过", T.DIM, scale=2, align="center")
 
 
 def draw_start_dynamic(fb: Framebuffer, game) -> None:
     pulse = 0.5 + 0.5 * math.sin(game.time * 3.2)
     bx, by, bw, bh = START_BTN
     fb.glow(bx + bw / 2, by + bh / 2, 190 + 10 * pulse, T.CYAN, 0.10, 4)
+    draw_button(fb, *START_SETTINGS_BTN, "显示设置", hovered=(game.hover_button == "start_settings"),
+                primary=False, color=T.CYAN, scale=2)
     draw_button(fb, *START_BTN, "推开那扇门", hovered=(game.hover_button == "start_enter"),
                 primary=True, color=T.CYAN, scale=3)
 
