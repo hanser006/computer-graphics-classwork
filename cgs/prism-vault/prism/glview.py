@@ -249,6 +249,7 @@ class GLView:
         glfw.set_window_size(self.win, w, h)
         self._win_size = (w, h)
         self._place_in_work_area()
+        self._enable_maximize_button()
         self._apply_scale(w / self.fb_w)
 
     def cycle_resolution(self) -> None:
@@ -275,6 +276,8 @@ class GLView:
             self._fullscreen = False
             self._win_size = size
             self._place_in_work_area()
+            # set_window_monitor() rebuilds the Win32 style and clears WS_MAXIMIZEBOX.
+            self._enable_maximize_button()
             self._apply_scale(size[0] / self.fb_w)
 
     def _build_program(self) -> int:
