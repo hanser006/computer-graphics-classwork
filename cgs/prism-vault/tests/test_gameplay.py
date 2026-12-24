@@ -1,0 +1,520 @@
+"""End-to-end gameplay tests: the whole escape flow driven through the public
+input handlers (mouse clicks / key presses), plus puzzle-solvability checks."""
+from __future__ import annotations
+
+import itertools
+import os
+import sys
+import time
+import unittest
+
+import glfw
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from prism import overlays as O
+from prism.game import (
+    CORE_LOCK_TIME, CORE_STEP, CORE_TARGET, Game, MIRROR_CHARS, RELAY_CLOSE_TIME, reflect_dir,
+)
+from prism.raster import Framebuffer
+from prism.room import CORE_XY, CORE_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer
+
+
+class GameplayTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.room = RoomRenderer()
+
+    def setUp(self):
+        self.game = Game(self.room)
+        self.fb = Framebuffer(O.W, O.H)
+
+    # ---------------------------------------------------------------- helpers
+    def click(self, x, y, button=0):
+        self.game.on_mouse_down(x, y, button)
+
+    def press(self, key):
+        self.game.on_key(key, glfw.PRESS, 0)
+
+    def release(self, key):
+        self.game.on_key(key, glfw.RELEASE, 0)
+
+    def advance(self, seconds, dt=1.0 / 60.0):
+        steps = int(round(seconds / dt))
+        for _ in range(steps):
+            self.game.update(dt)
+
+    def world_point(self, name):
+        P = self.room.P
+        if name == "core":
+            return P.project(*CORE_XY, CORE_Z)
+        if name == "relay":
+            return P.project(*RELAY_XY, RELAY_Z)
+        if name == "portal":
+            return P.project(0.0, PORTAL_Y, PORTAL_Z)
+        raise KeyError(name)
+
+    def solve_core(self):
+        self.click(*self.world_point("core"))
+        self.assertEqual(self.game.state, "core")
+        for _ in range(4):
+            self.press(glfw.KEY_D)      # yaw 0 -> 60
+        for _ in range(2):
+            self.press(glfw.KEY_S)      # pitch 0 -> 330
+        for _ in range(3):
+            self.press(glfw.KEY_E)      # roll 0 -> 45
+        self.assertTrue(self.game.seals["core"])
+
+    def solve_relay(self):
+        self.click(*self.world_point("relay"))
+        self.assertEqual(self.game.state, "relay")
+        for i, key in enumerate((glfw.KEY_1, glfw.KEY_2, glfw.KEY_3)):
+            if self.game.relay["mirrors"][i] != O.SOLUTION[i]:
+                self.press(key)
+        self.assertTrue(self.game.seals["relay"])
+
+    # ---------------------------------------------------------------- tests
+    def test_full_escape_run_by_mouse_and_keys(self):
+        g = self.game
+        self.assertEqual(g.state, "start")
+
+        # Start screen: clicking anywhere opens the prologue, not the room
+        self.click(640, 400)
+        self.assertEqual(g.state, "intro")
+        self.assertFalse(g.started)
+        # Prologue: 4 pages; the first press reveals the page, the second turns it
+        for i in range(4):
+            self.assertEqual(g.story_page, i)
+            self.press(glfw.KEY_SPACE)
+            self.assertTrue(g.story_reveal)
+            self.assertEqual(g.story_page, i)
+            self.press(glfw.KEY_SPACE)
+        self.assertEqual(g.state, "playing")
+        self.assertTrue(g.started)
+
+        # Clicking the sealed portal before any seal only shows a toast
+        self.click(*self.world_point("portal"))
+        self.assertEqual(g.state, "playing")
+        self.assertIn("0/2", g.toast)
+        # --- Seal II first: light relay
+        self.solve_relay()
+        self.assertEqual(g.relay["trace"]["status"], "solved")
+        self.assertEqual(g.relay["trace"]["bounces"], 3)
+        self.assertEqual(g.relay["trace"]["clips"], 0)
+        self.advance(RELAY_CLOSE_TIME * 0.5)
+        self.assertEqual(g.state, "relay")
+        self.advance(RELAY_CLOSE_TIME * 0.6)
+        self.assertEqual(g.state, "playing")
+        self.assertIn("光路已接通", g.toast)
+        self.assertEqual(g.portal_open, 0.0)          # only one seal so far
+
+        # --- Seal I: aether core, solved while the relay is already online
+        self.solve_core()
+        self.advance(CORE_LOCK_TIME * 0.5)
+        self.assertEqual(g.state, "core")
+        self.advance(CORE_LOCK_TIME * 0.6)
+        self.assertEqual(g.state, "playing")
+        self.assertIn("双封印完成", g.toast)
+        self.assertEqual(g.stats["core_steps"], 9)
+
+        # --- Portal stabilises (ramps during the core lock) and then opens
+        self.assertGreater(g.portal_open, 0.4)
+        self.assertLess(g.portal_open, 1.0)
+        self.click(*self.world_point("portal"))
+        self.assertEqual(g.state, "playing")          # still stabilising
+        self.assertIn("稳定中", g.toast)
+        self.advance(1.2)
+        self.assertEqual(g.portal_open, 1.0)
+        self.click(*self.world_point("portal"))
+        # An open portal leads into the epilogue, which then hands over to the summary
+        self.assertEqual(g.state, "ending")
+        self.assertEqual(g.story_page, 0)
+        for i in range(3):
+            self.assertEqual(g.story_page, i)
+            self.click(1120, 745)                     # "继续" / "走进清晨" button
+            self.assertTrue(g.story_reveal)
+            self.click(1120, 745)
+        self.assertEqual(g.state, "won")
+        self.assertGreater(len(g.confetti), 50)
+
+        # --- Victory screen buttons
+        self.click(*O.WIN_AGAIN[:2])
+        self.assertEqual(g.state, "playing")
+        self.assertFalse(g.seals["core"] or g.seals["relay"])
+        self.assertEqual(g.relay["mirrors"], ["\\", "\\", "/"])
+        self.assertEqual((g.core["yaw"], g.core["pitch"], g.core["roll"]), (0.0, 0.0, 0.0))
+        self.assertGreater(g.ui_epoch, 0)
+
+    def test_win_screen_title_button_returns_to_start(self):
+        g = self.game
+        g.reset_round("won")
+        g.confetti = []
+        self.click(O.WIN_TITLE[0] + 5, O.WIN_TITLE[1] + 5)
+        self.assertEqual(g.state, "start")
+
+    def test_core_lock_ignores_further_input_and_escape(self):
+        g = self.game
+        g.reset_round("playing")
+        self.solve_core()
+        yaw = g.core["yaw"]
+        self.press(glfw.KEY_D)
+        self.assertEqual(g.core["yaw"], yaw)          # locked
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "core")             # cannot back out while locking
+        self.click(*O.CORE_BACK[:2])
+        self.assertEqual(g.state, "core")
+        self.advance(CORE_LOCK_TIME + 0.1)
+        self.assertEqual(g.state, "playing")
+
+    def test_core_needs_all_three_axes(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("core"))
+        for _ in range(4):
+            self.press(glfw.KEY_D)
+        for _ in range(2):
+            self.press(glfw.KEY_S)
+        self.assertFalse(g.seals["core"])              # roll still wrong
+        self.press(glfw.KEY_E)
+        self.press(glfw.KEY_E)
+        self.assertFalse(g.seals["core"])
+        self.press(glfw.KEY_E)
+        self.assertTrue(g.seals["core"])
+
+    def test_core_wraps_around_360(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("core"))
+        for _ in range(4):
+            self.press(glfw.KEY_A)                    # yaw 0 -> -60 -> 300
+        self.assertAlmostEqual(g.core["yaw"], 300.0)
+        for _ in range(2):
+            self.press(glfw.KEY_S)                    # pitch 0 -> 330
+        for _ in range(3):
+            self.press(glfw.KEY_E)
+        # 300 vs target 60 is 120 deg away -> not aligned
+        self.assertFalse(g.seals["core"])
+        for _ in range(4):
+            self.press(glfw.KEY_D)                    # 300 -> 360 (=0)
+        self.assertAlmostEqual(g.core["yaw"], 0.0)
+        self.assertFalse(g.seals["core"])
+        for _ in range(4):
+            self.press(glfw.KEY_D)                    # 0 -> 60
+        self.assertAlmostEqual(g.core["yaw"], 60.0)
+        self.assertTrue(g.seals["core"])
+
+    def test_relay_mirror_click_and_key_flip(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("relay"))
+        self.assertEqual(g.state, "relay")
+        mx, my = O.mirror_center(0)
+        self.click(mx, my)
+        self.assertEqual(g.relay["mirrors"], ["/", "\\", "/"])
+        self.press(glfw.KEY_2)
+        self.assertEqual(g.relay["mirrors"], ["/", "/", "/"])
+        self.assertFalse(g.seals["relay"])
+        self.assertEqual(g.relay["trace"]["status"], "exit")
+        self.press(glfw.KEY_3)
+        self.assertEqual(g.relay["mirrors"], ["/", "/", "\\"])
+        self.assertTrue(g.seals["relay"])
+        # once solved, flips are ignored
+        self.click(mx, my)
+        self.press(glfw.KEY_1)
+        self.assertEqual(g.relay["mirrors"], ["/", "/", "\\"])
+        self.assertEqual(g.stats["mirror_flips"], 3)
+
+    def test_relay_back_button_and_escape(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("relay"))
+        self.assertEqual(g.state, "relay")
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "playing")
+        self.click(*self.world_point("relay"))
+        self.click(O.RELAY_BACK[0] + 4, O.RELAY_BACK[1] + 4)
+        self.assertEqual(g.state, "playing")
+        # the seal is not granted just by visiting
+        self.assertFalse(g.seals["relay"])
+
+    def test_help_overlay_round_trip(self):
+        g = self.game
+        g.reset_round("playing")
+        self.press(glfw.KEY_F1)
+        self.assertEqual(g.state, "help")
+        self.assertEqual(g.help_return, "playing")
+        self.press(glfw.KEY_F1)
+        self.assertEqual(g.state, "playing")
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "help")             # ESC in play opens manual
+        self.click(O.HELP_CLOSE[0] + 4, O.HELP_CLOSE[1] + 4)
+        self.assertEqual(g.state, "playing")
+        g.reset_round("start")
+        self.press(glfw.KEY_F1)
+        self.assertEqual(g.state, "help")
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "start")
+
+    def test_escape_on_start_requests_quit(self):
+        g = self.game
+        self.press(glfw.KEY_ESCAPE)
+        self.assertTrue(g.should_quit)
+
+    def test_hud_toggles_and_restart(self):
+        g = self.game
+        g.reset_round("playing")
+        self.assertEqual(g.mode, "halftone")
+        self.press(glfw.KEY_TAB)
+        self.assertEqual(g.mode, "blueprint")
+        self.press(glfw.KEY_H)
+        self.assertTrue(g.hint)
+        self.press(glfw.KEY_H)
+        self.assertFalse(g.hint)
+        # clicking the HUD pills
+        self.click(*O.PILL_RECTS["blueprint"][:2])
+        self.assertEqual(g.mode, "blueprint")
+        self.click(*O.PILL_RECTS["halftone"][:2])
+        self.assertEqual(g.mode, "halftone")
+        self.click(*O.PILL_RECTS["hint"][:2])
+        self.assertTrue(g.hint)
+        self.press(glfw.KEY_R)
+        self.assertTrue(g.hint)                       # HUD toggles survive a restart
+        self.assertFalse(g.seals["core"] or g.seals["relay"])
+        self.assertEqual(g.core["yaw"], 0.0)
+
+    def test_key_release_is_ignored(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("core"))
+        self.release(glfw.KEY_D)
+        self.assertEqual(g.core["yaw"], 0.0)
+        self.assertEqual(g.stats["core_steps"], 0)
+
+    def test_enter_and_space_start_game(self):
+        for key in (glfw.KEY_ENTER, glfw.KEY_SPACE):
+            g = Game(self.room)
+            self.press_game(g, key)
+            self.assertEqual(g.state, "intro")
+            self.assertEqual(g.story_page, 0)
+
+    def press_game(self, g, key):
+        g.on_key(key, glfw.PRESS, 0)
+
+    def test_intro_escape_skips_to_play(self):
+        g = self.game
+        self.click(640, 400)
+        self.assertEqual(g.state, "intro")
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "playing")
+        self.assertTrue(g.started)
+        self.assertEqual(g.elapsed, 0.0)
+
+    def test_story_click_reveals_then_turns_page_and_skip_button_works(self):
+        g = self.game
+        self.click(640, 400)
+        self.assertEqual(g.state, "intro")
+        self.advance(0.12)                            # typewriter is mid-page
+        self.click(640, 400)                          # first click: reveal everything
+        self.assertTrue(g.story_reveal)
+        self.assertEqual(g.story_page, 0)
+        self.click(640, 400)                          # second click: next page
+        self.assertEqual(g.story_page, 1)
+        self.assertFalse(g.story_reveal)
+        self.assertEqual(g.story_t, 0.0)
+        # the skip button (not the next button) jumps straight into the room
+        self.click(962, 745)
+        self.assertEqual(g.state, "playing")
+
+    def test_ending_can_be_skipped_to_won(self):
+        g = self.game
+        g.reset_round("playing")
+        g.seals["core"] = True
+        g.seals["relay"] = True
+        g.portal_open = 1.0
+        self.click(*self.world_point("portal"))
+        self.assertEqual(g.state, "ending")
+        self.advance(0.2)
+        self.press(glfw.KEY_SPACE)                    # reveal
+        self.press(glfw.KEY_SPACE)                    # page 2
+        self.assertEqual(g.story_page, 1)
+        self.press(glfw.KEY_ESCAPE)                   # skip the rest
+        self.assertEqual(g.state, "won")
+        self.assertGreater(len(g.confetti), 50)
+
+    def test_story_pages_are_complete_and_bilingual_safe(self):
+        from prism import story as S
+        from prism import font as F
+        self.assertGreaterEqual(len(S.INTRO_PAGES), 3)
+        self.assertGreaterEqual(len(S.ENDING_PAGES), 2)
+        for page in S.INTRO_PAGES + S.ENDING_PAGES:
+            self.assertTrue(page.title and page.kicker and page.caption)
+            self.assertGreaterEqual(len(page.lines), 2)
+            self.assertIn(page.art, S._ART)
+            self.assertGreater(S.page_chars(page), 40)
+            for ch in page.title + page.kicker + "".join(page.lines) + page.caption:
+                if ch.strip() and not ch.isascii():
+                    for scale in (2, 3, 5, 7):        # every text tier the story uses
+                        self.assertIsNotNone(
+                            F._cjk_glyph(ch, F.cjk_pixel_size(scale)),
+                            f"missing glyph for {ch!r} at scale {scale}")
+        labels = {S.next_label("intro", 0), S.next_label("intro", len(S.INTRO_PAGES) - 1),
+                  S.next_label("ending", 0), S.next_label("ending", len(S.ENDING_PAGES) - 1)}
+        self.assertIn("踏入密室", labels)
+        self.assertIn("走进清晨", labels)
+
+    def test_won_screen_enter_restarts(self):
+        g = self.game
+        g.reset_round("won")
+        self.press(glfw.KEY_ENTER)
+        self.assertEqual(g.state, "playing")
+
+    def test_start_screen_ignores_mouse_buttons(self):
+        g = self.game
+        g.on_mouse_down(640, 400, button=1)
+        self.assertEqual(g.state, "start")
+
+    # ---------------------------------------------------------------- puzzle maths
+    def test_relay_solvability_enumeration(self):
+        """Brute force all 8 mirror layouts and record what each one does."""
+        g = self.game
+        results = {}
+        for combo in itertools.product(MIRROR_CHARS, repeat=3):
+            g.relay["mirrors"] = list(combo)
+            tr = g.compute_trace()
+            results["".join(combo)] = (tr["status"], tr["bounces"])
+            # every segment must stay inside the grid rectangle (clipped)
+            x0, y0, x1, y1 = O.grid_rect()
+            for sx0, sy0, sx1, sy1 in tr["segments"]:
+                self.assertGreaterEqual(min(sx0, sx1), x0 - 0.01)
+                self.assertLessEqual(max(sx0, sx1), x1 + 0.01)
+                self.assertGreaterEqual(min(sy0, sy1), y0 - 0.01)
+                self.assertLessEqual(max(sy0, sy1), y1 + 0.01)
+        expected = {
+            "\\\\\\": ("exit", 1), "\\\\/": ("exit", 1), "\\/\\": ("exit", 1), "\\//": ("exit", 1),
+            "/\\\\": ("exit", 2), "/\\/": ("exit", 2), "//\\": ("solved", 3), "///": ("exit", 3),
+        }
+        self.assertEqual(results, expected)
+        solved = [k for k, v in results.items() if v[0] == "solved"]
+        self.assertEqual(solved, ["".join(O.SOLUTION)])
+        # every failed layout leaks its clipped ray out of the grid
+        for combo, (status, _bounces) in results.items():
+            g.relay["mirrors"] = list(combo)
+            tr = g.compute_trace()
+            self.assertEqual(tr["clips"], 0 if status == "solved" else 1, combo)
+
+    def test_initial_relay_trace_shape(self):
+        g = self.game
+        g.reset_round("playing")
+        tr = g.relay["trace"]
+        self.assertEqual(tr["status"], "exit")
+        self.assertEqual(tr["clips"], 1)
+        self.assertEqual(tr["bounces"], 1)
+        # (0,5)->(1,5)->(2,5), bounce down, (2,6), then the clipped exit ray
+        self.assertEqual(len(tr["segments"]), 4)
+        # exit segment ends exactly on the grid boundary
+        sx0, sy0, sx1, sy1 = tr["segments"][-1]
+        self.assertTrue(abs(sx1 - 672.0) < 1e-6 or abs(sy1 - 624.0) < 1e-6 or abs(sy1 - 176.0) < 1e-6)
+
+    def test_reflect_dir_is_an_involution(self):
+        for orient in ("/", "\\"):
+            for d in "RLUD":
+                self.assertEqual(reflect_dir(orient, reflect_dir(orient, d)), d)
+        self.assertEqual(reflect_dir("/", "R"), "U")
+        self.assertEqual(reflect_dir("/", "D"), "L")
+        self.assertEqual(reflect_dir("\\", "R"), "D")
+        self.assertEqual(reflect_dir("\\", "L"), "U")
+
+    def test_core_target_is_reachable_in_15_degree_steps(self):
+        for axis_val in CORE_TARGET:
+            steps = axis_val / CORE_STEP
+            self.assertAlmostEqual(steps, round(steps))
+            self.assertEqual(axis_val % CORE_STEP, 0.0)
+
+    # ---------------------------------------------------------------- rendering
+    def test_every_screen_renders_and_is_fast(self):
+        g = self.game
+        frames = []
+        def shot(label):
+            t0 = time.perf_counter()
+            g.render(self.fb)
+            frames.append((label, time.perf_counter() - t0))
+
+        shot("start")
+        # Prologue: each page's static layer is composed once and then cached, so the
+        # first render of a page is warmed up untimed and the steady-state frames timed.
+        self.click(640, 400)
+        self.assertEqual(g.state, "intro")
+        for i in range(4):
+            g.render(self.fb)                         # untimed: one-time page composition
+            self.advance(0.05)
+            shot(f"intro_{i + 1}")
+            self.press(glfw.KEY_SPACE)                # reveal full page
+            shot(f"intro_{i + 1}_reveal")
+            self.press(glfw.KEY_SPACE)                # next page / enter the room
+        self.assertEqual(g.state, "playing")
+        shot("playing")
+        self.press(glfw.KEY_TAB)
+        shot("blueprint")
+        self.press(glfw.KEY_H)
+        shot("hint")
+        self.press(glfw.KEY_TAB)
+        self.press(glfw.KEY_H)
+        self.click(*self.world_point("core"))
+        shot("core_cold")
+        shot("core_warm")
+        self.advance(0.1)
+        shot("core_anim")
+        self.press(glfw.KEY_ESCAPE)
+        self.click(*self.world_point("relay"))
+        shot("relay_cold")
+        shot("relay_warm")
+        self.press(glfw.KEY_1)
+        shot("relay_flip")
+        self.press(glfw.KEY_2)
+        self.press(glfw.KEY_3)
+        self.advance(0.05)
+        shot("relay_solved")
+        self.advance(RELAY_CLOSE_TIME + 0.1)
+        shot("playing_relay_done")
+        g.seals["core"] = True
+        self.advance(2.0)
+        shot("portal_open")
+        self.click(*self.world_point("portal"))
+        self.assertEqual(g.state, "ending")
+        for i in range(3):
+            g.render(self.fb)                         # untimed: one-time page composition
+            self.advance(0.05)
+            shot(f"ending_{i + 1}")
+            self.press(glfw.KEY_SPACE)
+            shot(f"ending_{i + 1}_reveal")
+            self.press(glfw.KEY_SPACE)
+        self.assertEqual(g.state, "won")
+        shot("won_cold")
+        self.advance(0.2)
+        shot("won_anim")
+        self.press(glfw.KEY_F1)
+        shot("help_cold")
+        self.advance(0.1)
+        shot("help_anim")
+        worst = max(frames, key=lambda kv: kv[1])
+        for label, dt in frames:
+            self.assertLess(dt, 0.25, f"{label} took {dt*1000:.1f} ms")
+        # the software rasterizer should average well under 33 ms per frame
+        avg = sum(dt for _, dt in frames) / len(frames)
+        self.assertLess(avg, 0.05, f"average frame {avg*1000:.1f} ms")
+
+    def test_frame_is_not_blank(self):
+        g = self.game
+        g.reset_round("playing")
+        g.render(self.fb)
+        arr = self.fb.px
+        self.assertGreater(int(arr.sum()), 1000 * 1000)
+        # many distinct colours => real shading, not a flat fill
+        uniq = len(set(map(tuple, arr[::8, ::8].reshape(-1, 3).tolist())))
+        self.assertGreater(uniq, 60)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

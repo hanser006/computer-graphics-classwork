@@ -1,0 +1,136 @@
+"""Tests for the character generator: 5x7 ROM parity + CJK bitmap cache."""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from prism import font
+from prism.font import draw_text, has_glyph, text_width
+from prism.raster import Framebuffer
+
+
+def _lit_pixels(fb, color):
+    m = (fb.px[:, :, 0] == color[0]) & (fb.px[:, :, 1] == color[1]) & (fb.px[:, :, 2] == color[2])
+    ys, xs = m.nonzero()
+    return xs, ys
+
+
+class FontTest(unittest.TestCase):
+    def test_ascii_width_matches_original_formula(self):
+        for text in ("", "A", "PRISM VAULT", "1280X800", "TAB [R] //"):
+            for scale in (1, 2, 3, 8):
+                expected = len(text) * 6 * scale - scale if text else 0
+                self.assertEqual(text_width(text, scale), expected, (text, scale))
+
+    def test_ascii_draw_returns_end_x(self):
+        fb = Framebuffer(400, 60)
+        end = draw_text(fb, 20, 10, "HELLO", (255, 255, 255), scale=2)
+        self.assertEqual(end, 20 + text_width("HELLO", 2))
+        xs, ys = _lit_pixels(fb, (255, 255, 255))
+        self.assertEqual(xs.min(), 20)
+        self.assertEqual(xs.max(), 20 + text_width("HELLO", 2) - 1)
+        self.assertGreaterEqual(ys.min(), 10)
+        self.assertLessEqual(ys.max(), 10 + 14 - 1)
+
+    def test_unknown_ascii_falls_back_to_question_mark(self):
+        fb1, fb2 = Framebuffer(80, 40), Framebuffer(80, 40)
+        draw_text(fb1, 10, 10, "\x7f", (255, 255, 255), scale=2)
+        draw_text(fb2, 10, 10, "?", (255, 255, 255), scale=2)
+        self.assertTrue((fb1.px == fb2.px).all())
+
+    def test_cjk_glyphs_available_and_square_cells(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        self.assertTrue(has_glyph("棱"))
+        self.assertTrue(has_glyph("，"))
+        self.assertFalse(has_glyph("→→"))          # multi-char strings are not glyphs
+        # four ideographs at scale 2: each advances 14 px ink + 1 px gap
+        w4 = text_width("棱镜密室", 2)
+        w1 = text_width("棱", 2)
+        self.assertEqual(w1, 14)
+        self.assertEqual(w4, 4 * 15 - 1)
+
+    def test_cjk_draw_paints_inside_expected_band(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        fb = Framebuffer(300, 60, (0, 0, 0))
+        end = draw_text(fb, 30, 12, "棱镜密室", (255, 255, 255), scale=2)
+        self.assertEqual(end, 30 + text_width("棱镜密室", 2))
+        xs, ys = _lit_pixels(fb, (255, 255, 255))
+        self.assertGreater(len(xs), 150)                   # real strokes, not a blank box
+        self.assertGreaterEqual(xs.min(), 30)
+        self.assertLessEqual(xs.max(), end - 1)
+        self.assertGreaterEqual(ys.min(), 12)
+        self.assertLessEqual(ys.max(), 12 + 15)
+        # every one of the four cells contains ink
+        for i in range(4):
+            cell = (xs >= 30 + i * 15) & (xs < 30 + i * 15 + 14)
+            self.assertGreater(int(cell.sum()), 20, f"cell {i} empty")
+
+    def test_mixed_text_width_is_sum_of_cells(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        # "A/D W/S Q/E 旋转" = 12 ASCII cells (12 px advance each) + 2 CJK cells
+        w = text_width("A/D W/S Q/E 旋转", 2)
+        expected = 12 * 12 + text_width("旋转", 2)
+        self.assertEqual(w, expected)
+
+    def test_center_and_right_alignment(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        text = "以太核心"
+        tw = text_width(text, 2)
+        for align in ("center", "right"):
+            fb = Framebuffer(300, 50, (0, 0, 0))
+            draw_text(fb, 150, 10, text, (255, 255, 255), scale=2, align=align)
+            xs, _ys = _lit_pixels(fb, (255, 255, 255))
+            lo = 150 - tw / 2 if align == "center" else 150 - tw
+            self.assertGreaterEqual(xs.min(), int(lo) - 1)
+            self.assertLessEqual(xs.max(), int(lo + tw) + 1)
+
+    def test_cjk_shadow_is_offset_copy(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        fb = Framebuffer(200, 60, (0, 0, 0))
+        draw_text(fb, 20, 10, "密室", (255, 255, 255), scale=2, shadow=(90, 90, 90), shadow_off=(3, 3))
+        sx, sy = _lit_pixels(fb, (90, 90, 90))
+        wx, wy = _lit_pixels(fb, (255, 255, 255))
+        self.assertGreater(len(sx), 30)
+        self.assertGreater(len(wx), 30)
+        self.assertEqual(sx.max() - wx.max(), 3)
+        self.assertEqual(sy.max() - wy.max(), 3)
+
+    def test_alpha_blend_does_not_crash_for_cjk(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        fb = Framebuffer(200, 50, (10, 10, 10))
+        draw_text(fb, 10, 10, "核心 A1", (200, 200, 200), scale=2, alpha=0.5)
+        self.assertTrue((fb.px > 10).any())
+
+    def test_scale_three_and_big_title_sizes(self):
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        self.assertEqual(font.cjk_pixel_size(1), 14)
+        self.assertEqual(font.cjk_pixel_size(2), 14)
+        self.assertEqual(font.cjk_pixel_size(3), 21)
+        self.assertEqual(font.cjk_pixel_size(8), 56)
+        fb = Framebuffer(700, 120, (0, 0, 0))
+        draw_text(fb, 20, 10, "棱镜密室", (255, 255, 255), scale=7)
+        xs, ys = _lit_pixels(fb, (255, 255, 255))
+        self.assertGreaterEqual(ys.max() - ys.min() + 1, 40)   # big glyphs are really big
+        self.assertGreater(xs.max() - xs.min() + 1, 150)
+
+    def test_wide_punctuation_detection(self):
+        for ch in "棱，。：；！？（）《》·—…→":
+            self.assertTrue(font.is_wide(ch), ch)
+        for ch in "A1 /[]":
+            self.assertFalse(font.is_wide(ch), ch)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
