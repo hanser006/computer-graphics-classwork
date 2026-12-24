@@ -131,6 +131,24 @@ class FontTest(unittest.TestCase):
         for ch in "A1 /[]":
             self.assertFalse(font.is_wide(ch), ch)
 
+    def test_cjk_glyph_runs_are_well_formed(self):
+        """Every cached glyph must be (W, H, runs) with int runs inside the box."""
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        for ch in "棱镜柱第七层，。、；：！？“”":
+            for scale in (2, 3, 5):
+                size = font.cjk_pixel_size(scale)
+                g = font._cjk_glyph(ch, size)
+                self.assertIsNotNone(g, f"{ch!r} @ {size}")
+                w, h, runs = g
+                self.assertEqual((w, h), (size + max(2, size // 10), int(round(size * 1.32)) + 2))
+                self.assertIsInstance(runs, tuple)
+                for ry, c0, ln in runs:
+                    self.assertIsInstance(ry, int)
+                    self.assertIsInstance(c0, int)
+                    self.assertIsInstance(ln, int)
+                    self.assertTrue(0 <= ry < h and 0 <= c0 < w and ln > 0 and c0 + ln <= w)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

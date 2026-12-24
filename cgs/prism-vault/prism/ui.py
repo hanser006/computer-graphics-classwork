@@ -19,26 +19,14 @@ def draw_panel(
     fill=T.PANEL, border=T.CYAN, cut: float = 18, alpha: float = 0.96,
     border_width: int = 2, shadow: bool = True, accent: bool = True,
 ) -> None:
-    if shadow:
-        fb.polygon(chamfer_pts(x + 9, y + 11, w, h, cut), T.SHADOW)
-    fill2 = tuple(max(0, int(v * 0.78)) for v in fill)
-    fb.chamfer_polygon(x, y, w, h, cut, fill=fill, border=border, border_width=border_width, alpha=1.0, fill2=fill2)
-    # top sheen line just under the upper border
-    fb.line(x + cut + 2, y + 2, x + w - cut - 2, y + 2, tuple(min(255, int(v * 0.65 + 40)) for v in border), 1, alpha=0.40, caps=False)
-    if accent:
-        # inner hairline frame for depth
-        inner = chamfer_pts(x + 7, y + 7, w - 14, h - 14, max(2.0, cut - 5))
-        fb.polygon_outline(inner, border, width=1, closed=True, alpha=0.20, caps=False)
-        # bright corner brackets on the chamfered corners
-        c = min(cut, w / 2.0, h / 2.0)
-        col = T.CYAN_BRIGHT
-        for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
-            ax = x if sx > 0 else x + w
-            ay = y if sy > 0 else y + h
-            # line along the diagonal chamfer
-            p0 = (ax + sx * 2, ay + sy * (c + 2))
-            p1 = (ax + sx * (c + 2), ay + sy * 2)
-            fb.line(p0[0], p0[1], p1[0], p1[1], col, 3, caps=False)
+    """Single crisp chamfered surface with one border.
+
+    ``shadow`` / ``accent`` are kept for call compatibility; stacked shadows,
+    top sheen bars, inner hairline frames and corner brackets are omitted so
+    the sci-fi silhouette stays clean without redundant layering.
+    """
+    fb.chamfer_polygon(x, y, w, h, cut, fill=fill, border=border,
+                       border_width=border_width, alpha=min(alpha, 0.96))
 
 
 def _half_arc(cx: int, cy: int, r: int, side: str, color, width: int = 1) -> None:
@@ -94,25 +82,14 @@ def draw_button(
         if hovered and not disabled:
             fill = tuple(min(255, v + 28) for v in color)
         border = T.CYAN_BRIGHT if hovered and not disabled else fill
-        fb.chamfer_polygon(x + 3, y + 4, w, h, cut, fill=(8, 8, 20), alpha=0.55)
-        fb.chamfer_polygon(x, y, w, h, cut, fill=fill, border=border, border_width=2, alpha=1.0,
-                           fill2=tuple(int(v * 0.78) for v in fill))
-        fb.line(x + cut, y + 2, x + w - cut, y + 2, tuple(min(255, v + 60) for v in fill), 1, alpha=0.55, caps=False)
         tx_color = T.INK if not disabled else (220, 220, 230)
-        if hovered and not disabled:
-            fb.chamfer_polygon(x - 4, y - 4, w + 8, h + 8, cut + 3, fill=None, border=color, border_width=1, alpha=0.55)
     else:
         fill = (34, 38, 66) if hovered else (24, 26, 48)
         border = color if hovered else (72, 86, 128)
         if disabled:
             border = (54, 56, 82)
-        fb.chamfer_polygon(x + 2, y + 3, w, h, cut, fill=(8, 8, 20), alpha=0.5)
-        fb.chamfer_polygon(x, y, w, h, cut, fill=fill, border=border, border_width=2, alpha=1.0,
-                           fill2=tuple(int(v * 0.74) for v in fill))
-        fb.line(x + cut, y + 2, x + w - cut, y + 2, tuple(min(255, v + 36) for v in fill), 1, alpha=0.5, caps=False)
         tx_color = T.WHITE if not disabled else T.DIM
-        if hovered and not disabled:
-            fb.chamfer_polygon(x - 3, y - 3, w + 6, h + 6, cut + 2, fill=None, border=color, border_width=1, alpha=0.5)
+    fb.chamfer_polygon(x, y, w, h, cut, fill=fill, border=border, border_width=2, alpha=0.96)
     ty = y + (h - 7 * scale) // 2 + 1
     draw_text(fb, x + w // 2, ty, label, tx_color, scale=scale, align="center")
 
@@ -121,8 +98,7 @@ def draw_keycap(fb: Framebuffer, x: int, y: int, label: str, scale: int = 2, col
     tw = text_width(label, scale)
     w = max(26, tw + 14)
     h = 7 * scale + 12
-    fb.chamfer_polygon(x, y, w, h, 5, fill=(34, 36, 62), border=(108, 112, 156), border_width=2, alpha=0.98)
-    fb.line(x + 7, y + h - 2, x + w - 7, y + h - 2, (20, 20, 40), 2, caps=False)
+    fb.chamfer_polygon(x, y, w, h, 5, fill=(30, 32, 54), border=(92, 100, 140), border_width=1, alpha=0.96)
     draw_text(fb, x + w // 2, y + 6, label, color, scale=scale, align="center")
     return w
 
@@ -136,9 +112,7 @@ def draw_diamond(fb: Framebuffer, cx: float, cy: float, r: float, fill=None, bor
 
 
 def draw_divider(fb: Framebuffer, x: int, y: int, w: int, color=T.CYAN_DIM) -> None:
-    fb.line(x, y, x + w, y, color, 1, alpha=0.8, caps=False)
-    draw_diamond(fb, x, y, 3, fill=color)
-    draw_diamond(fb, x + w, y, 3, fill=color)
+    fb.line(x, y, x + w, y, color, 1, alpha=0.65, caps=False)
 
 
 def draw_section_label(fb: Framebuffer, x: int, y: int, index: str, text: str, color=T.CYAN) -> None:

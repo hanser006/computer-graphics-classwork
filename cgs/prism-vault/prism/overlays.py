@@ -35,8 +35,9 @@ PILL_RECTS = {
 }
 HELP_BTN = (1254, 39, 17)
 SETTINGS_BTN = (342, 22, 104, 35)  # "显示设置" pill next to the hint pill
-CHIP_CORE = (1022, 22, 100, 35)
-CHIP_RELAY = (1130, 22, 108, 35)
+CHIP_CORE = (900, 22, 98, 35)
+CHIP_RELAY = (1002, 22, 98, 35)
+CHIP_PILLAR = (1104, 22, 98, 35)
 
 # Settings modal layout
 SETTINGS_PANEL = (240, 110, 800, 580)
@@ -77,6 +78,15 @@ BLOCK_CELLS = [(1, 2), (3, 4), (6, 3)]
 
 HELP_PANEL = (210, 112, 860, 576)
 HELP_CLOSE = (936, 134, 100, 36)
+
+# Prism pillar (third seal) layout
+PILLAR_PANEL = (150, 84, 980, 632)
+PILLAR_BACK = (1010, 104, 100, 36)
+PILLAR_VIEW = (190, 196, 430, 428)          # left illustration box
+PILLAR_RINGS = [(660, 210, 430, 96), (660, 322, 430, 96), (660, 434, 430, 96)]
+PILLAR_TARGET = T.PILLAR_TARGET              # wall banner order: cyan, amber, cream
+PILLAR_RING_NAMES = ("上环", "中环", "下环")
+PILLAR_COLOR_NAMES = ("青", "琥珀", "米白", "珊瑚")
 
 WIN_PANEL = (190, 105, 900, 590)
 WIN_AGAIN = (350, 606, 300, 48)
@@ -137,7 +147,8 @@ def draw_hud(fb: Framebuffer, game) -> None:
         if key == "hint" and active:
             fb.fill_circle(x + 14, y + 17, 3, T.INK)
 
-    for key, label, rect in (("core", "核心", CHIP_CORE), ("relay", "光路", CHIP_RELAY)):
+    for key, label, rect in (("core", "核心", CHIP_CORE), ("relay", "光路", CHIP_RELAY),
+                             ("pillar", "棱镜", CHIP_PILLAR)):
         x, y, w, h = rect
         done = bool(game.seals.get(key))
         border = T.GREEN if done else (92, 86, 132)
@@ -204,6 +215,17 @@ def _icon_relay(fb: Framebuffer, cx: float, cy: float) -> None:
     fb.circle(cx - 12, cy + 4, 13, T.CYAN_DIM, 1)
 
 
+def _icon_pillar(fb: Framebuffer, cx: float, cy: float) -> None:
+    fb.fill_rect(cx - 22, cy + 14, 44, 6, (96, 58, 98))
+    fb.fill_rect(cx - 13, cy - 16, 26, 30, (232, 140, 114))
+    fb.fill_rect(cx - 18, cy - 22, 36, 6, (96, 58, 98))
+    for k, col in enumerate((T.CYAN, T.AMBER, T.CREAM_LIGHT)):
+        yy = cy - 8 + k * 10
+        fb.line(cx - 13, yy, cx + 13, yy, col, 4, caps=False)
+    fb.polygon_outline([(cx - 13, cy - 16), (cx + 13, cy - 16), (cx + 13, cy + 14), (cx - 13, cy + 14)],
+                       T.INK, 2, closed=True, caps=False)
+
+
 def _icon_portal(fb: Framebuffer, cx: float, cy: float) -> None:
     def hexpts(r):
         return [(cx + r * math.cos(math.radians(-90 + 60 * k)), cy + r * math.sin(math.radians(-90 + 60 * k))) for k in range(6)]
@@ -216,7 +238,7 @@ def _icon_portal(fb: Framebuffer, cx: float, cy: float) -> None:
 def build_start(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.50)
     px, py, pw, ph = 180, 102, 920, 606
-    draw_panel(fb, px, py, pw, ph, fill=(20, 20, 40), border=T.CYAN, cut=24, alpha=1.0)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=24, alpha=1.0)
     # faint hex emblem behind the title
     for r, rot, col, lw, al in ((104, 0, (44, 104, 136), 2, 0.55), (122, 30, (38, 82, 112), 1, 0.45)):
         pts = [(640 + r * math.cos(math.radians(-90 + rot + 60 * k)), 200 + r * math.sin(math.radians(-90 + rot + 60 * k))) for k in range(6)]
@@ -225,46 +247,37 @@ def build_start(fb: Framebuffer, game) -> None:
         ang = math.radians(-90 + 60 * k)
         draw_diamond(fb, 640 + 122 * math.cos(ang), 200 + 122 * math.sin(ang), 3, fill=(60, 120, 150))
 
-    draw_text(fb, 640, 134, "第七密室 // 以太之锁", T.CYAN, scale=2, align="center")
-    draw_text(fb, 640, 174, "棱镜密室", T.CREAM_LIGHT, scale=8, align="center",
-              shadow=(12, 92, 114), shadow_off=(6, 6))
+    draw_text(fb, 640, 134, "第七密室", T.CYAN, scale=2, align="center")
+    draw_text(fb, 640, 174, "棱镜密室", T.CREAM_LIGHT, scale=8, align="center")
     for sx, dirn in ((400, -1), (880, 1)):
         draw_diamond(fb, sx, 203, 8, fill=T.AMBER, border=T.INK, width=1)
         fb.line(sx + dirn * 22, 203, sx + dirn * 74, 203, T.CYAN_DIM, 2, caps=False)
-    draw_text(fb, 640, 248, "PRISM VAULT // 等距视角密室解谜游戏", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 248, "PRISM VAULT", T.MUTED, scale=2, align="center")
     draw_divider(fb, 250, 280, 780, T.CYAN_DIM)
-
-    draw_text(fb, 640, 298, "唤醒六边形传送门需要集齐两道封印，然后踏入其中。", T.CREAM, scale=2, align="center")
-    draw_text(fb, 640, 322, "每个像素都由手写的 Bresenham、中点、扫描线算法绘制。", T.CYAN_SOFT, scale=2, align="center")
+    draw_text(fb, 640, 298, "集齐三道封印，唤醒传送门", T.CYAN_SOFT, scale=2, align="center")
 
     cards = [
-        ("01", "校准核心", ["A/D W/S Q/E 旋转", "锁定全部三轴"], _icon_core),
-        ("02", "引导光束", ["翻转三面镜子", "命中接收器"], _icon_relay),
-        ("03", "逃离密室", ["集齐两道封印", "开启六边形门"], _icon_portal),
+        ("校准核心", _icon_core),
+        ("引导光束", _icon_relay),
+        ("校准棱镜", _icon_pillar),
+        ("开启传送门", _icon_portal),
     ]
-    card_w, gap, card_h = 208, 24, 124
-    x0 = (W - (3 * card_w + 2 * gap)) // 2
-    for i, (num, title, caps, icon) in enumerate(cards):
+    card_w, gap, card_h = 196, 20, 110
+    x0 = (W - (4 * card_w + 3 * gap)) // 2
+    for i, (title, icon) in enumerate(cards):
         cx = x0 + i * (card_w + gap)
-        cy = 350
-        fb.chamfer_polygon(cx, cy, card_w, card_h, 10, fill=(14, 19, 38), border=(60, 76, 116), border_width=2, alpha=1.0,
-                           fill2=(9, 12, 26))
-        draw_text(fb, cx + 14, cy + 10, num, T.CYAN_DIM, scale=2)
-        icon(fb, cx + card_w / 2, cy + 38)
-        draw_text(fb, cx + card_w // 2, cy + 62, title, T.WHITE, scale=2, align="center")
-        draw_text(fb, cx + card_w // 2, cy + 83, caps[0], T.CYAN_SOFT, scale=2, align="center")
-        draw_text(fb, cx + card_w // 2, cy + 100, caps[1], T.MUTED, scale=2, align="center")
-        if i < 2:
+        cy = 330
+        fb.chamfer_polygon(cx, cy, card_w, card_h, 10, fill=T.CARD, border=T.PANEL_EDGE, border_width=2, alpha=0.96)
+        icon(fb, cx + card_w / 2, cy + 42)
+        draw_text(fb, cx + card_w // 2, cy + 78, title, T.WHITE, scale=2, align="center")
+        if i < 3:
             draw_diamond(fb, cx + card_w + gap // 2, cy + card_h // 2, 5, fill=T.AMBER)
 
-    draw_text(fb, 640, 496, "[点击] 物体与按钮   [TAB] 蓝图   [H] 提示   [F1] 手册", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 636, "按 ENTER 或点击「推开那扇门」开始  //  序章可随时按 ESC 跳过", T.DIM, scale=2, align="center")
+    draw_text(fb, 640, 472, "[点击] 交互   [TAB] 蓝图   [F1] 手册", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 636, "按 ENTER 或点击「推开那扇门」开始", T.DIM, scale=2, align="center")
 
 
 def draw_start_dynamic(fb: Framebuffer, game) -> None:
-    pulse = 0.5 + 0.5 * math.sin(game.time * 3.2)
-    bx, by, bw, bh = START_BTN
-    fb.glow(bx + bw / 2, by + bh / 2, 190 + 10 * pulse, T.CYAN, 0.10, 4)
     draw_button(fb, *START_SETTINGS_BTN, "显示设置", hovered=(game.hover_button == "start_settings"),
                 primary=False, color=T.CYAN, scale=2)
     draw_button(fb, *START_BTN, "推开那扇门", hovered=(game.hover_button == "start_enter"),
@@ -312,13 +325,13 @@ def _dial_dynamic(fb: Framebuffer, cx: float, cy: float, r: float, cur: float, a
 def build_core(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.64)
     px, py, pw, ph = CORE_PANEL
-    draw_panel(fb, px, py, pw, ph, fill=(22, 22, 42), border=T.CYAN, cut=20, alpha=1.0)
-    draw_text(fb, 170, 110, "封印一 // 以太核心", T.WHITE, scale=3)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
+    draw_text(fb, 170, 108, "封印一 // 以太核心", T.WHITE, scale=4)
     draw_text(fb, 170, 146, "对齐三个旋转轴，使核心与琥珀色目标线框重合", T.MUTED, scale=2)
     fb.line(170, 172, 1110, 172, T.CYAN_DIM, 1, caps=False)
 
     vx, vy, vw, vh = CORE_VIEW
-    fb.chamfer_polygon(vx, vy, vw, vh, 12, fill=(12, 15, 32), border=(56, 74, 112), border_width=2, alpha=1.0)
+    fb.chamfer_polygon(vx, vy, vw, vh, 12, fill=T.PANEL_DEEP, border=T.PANEL_EDGE, border_width=1, alpha=0.96)
     for gx in range(vx + 36, vx + vw, 36):
         fb.line(gx, vy + 6, gx, vy + vh - 6, (22, 30, 58), 1, caps=False)
     for gy in range(vy + 36, vy + vh, 36):
@@ -329,10 +342,10 @@ def build_core(fb: Framebuffer, game) -> None:
     fb.ellipse(ccx, vy + 386, 122, 28, (46, 66, 104), 1)
     fb.ellipse(ccx, vy + 386, 86, 19, (34, 50, 86), 1)
 
-    draw_text(fb, vx + 16, vy + 10, "正交投影 // 等距视角", T.DIM, scale=1)
-    draw_text(fb, vx + vw - 16, vy + 10, "目标：琥珀色线框", T.AMBER, scale=1, align="right")
-    draw_text(fb, vx + 16, vy + vh - 26, "当前：实体网格", T.CYAN_SOFT, scale=1)
-    draw_text(fb, vx + vw - 16, vy + vh - 26, "12 顶点 / 30 棱 / 20 面", T.DIM, scale=1, align="right")
+    draw_text(fb, vx + 16, vy + 10, "正交投影 // 等距视角", T.DIM, scale=2)
+    draw_text(fb, vx + vw - 16, vy + 10, "目标：琥珀色线框", T.AMBER, scale=2, align="right")
+    draw_text(fb, vx + 16, vy + vh - 26, "当前：实体网格", T.CYAN_SOFT, scale=2)
+    draw_text(fb, vx + vw - 16, vy + vh - 26, "12 顶点 / 30 棱 / 20 面", T.DIM, scale=2, align="right")
 
     names = [("偏航", "A/D"), ("俯仰", "W/S"), ("翻滚", "Q/E")]
     targets = game.core["target"]
@@ -523,8 +536,8 @@ def _draw_beam(fb: Framebuffer, game, solved: bool, t: float) -> None:
 def build_relay(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.66)
     px, py, pw, ph = RELAY_PANEL
-    draw_panel(fb, px, py, pw, ph, fill=(22, 22, 42), border=T.CYAN, cut=20, alpha=1.0)
-    draw_text(fb, 150, 98, "封印二 // 光路中继", T.WHITE, scale=3)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
+    draw_text(fb, 150, 96, "封印二 // 光路中继", T.WHITE, scale=4)
     draw_text(fb, 150, 134, "翻转镜面，把光束引导到接收器中", T.MUTED, scale=2)
     fb.line(150, 160, 1130, 160, T.CYAN_DIM, 1, caps=False)
 
@@ -551,14 +564,14 @@ def build_relay(fb: Framebuffer, game) -> None:
         _draw_block(fb, gx, gy)
     scx, scy = cell_center(*SOURCE_CELL)
     _draw_source(fb, scx, scy, 0.5)
-    draw_text(fb, scx, scy + 32, "光源", T.DIM, scale=1, align="center")
+    draw_text(fb, scx, scy + 32, "光源", T.DIM, scale=2, align="center")
     rcx, rcy = cell_center(*RECEIVER_CELL)
     solved = bool(game.seals.get("relay"))
     _draw_receiver(fb, rcx, rcy, solved, 0.5, 0.0)
-    draw_text(fb, rcx, rcy - 46, "接收器", T.DIM, scale=1, align="center")
+    draw_text(fb, rcx, rcy - 46, "接收器", T.DIM, scale=2, align="center")
 
     ix, iy, iw, ih = 700, 176, 446, 448
-    fb.chamfer_polygon(ix, iy, iw, ih, 12, fill=(14, 20, 40), border=(52, 76, 118), border_width=2, alpha=1.0)
+    fb.chamfer_polygon(ix, iy, iw, ih, 12, fill=T.CARD, border=T.PANEL_EDGE, border_width=1, alpha=0.96)
     tx = 724
     draw_text(fb, tx, iy + 16, "镜面阵列", T.CYAN, scale=2)
     fb.line(tx, iy + 38, ix + iw - 24, iy + 38, (44, 62, 100), 1, caps=False)
@@ -572,9 +585,9 @@ def build_relay(fb: Framebuffer, game) -> None:
     draw_text(fb, tx, iy + 248, " /  右→上  上→右  左→下  下→左", T.CYAN_SOFT, scale=2)
     draw_text(fb, tx, iy + 272, " \\  右→下  下→右  左→上  上→左", T.AMBER, scale=2)
     fb.line(tx, iy + 300, ix + iw - 24, iy + 300, (44, 62, 100), 1, caps=False)
-    draw_text(fb, tx, iy + 308, "光束状态", T.DIM, scale=1)
-    draw_text(fb, tx, iy + 388, "光束越界即裁剪 // COHEN-SUTHERLAND", T.DIM, scale=1)
-    draw_text(fb, tx, iy + 408, "网格 8X7 // 3 镜面 // 3 障碍", T.DIM, scale=1)
+    draw_text(fb, tx, iy + 308, "光束状态", T.CYAN_SOFT, scale=2)
+    draw_text(fb, tx, iy + 386, "光束越界即裁剪 // COHEN-SUTHERLAND", T.DIM, scale=2)
+    draw_text(fb, tx, iy + 412, "网格 8X7 // 3 镜面 // 3 障碍", T.DIM, scale=2)
 
     y = 660
     x = 160
@@ -655,25 +668,174 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Prism pillar overlay (third seal)
+# ---------------------------------------------------------------------------
+PILLAR_RING_Y = (120, 190, 260)  # ring centres, offsets from PILLAR_VIEW top
+
+
+def pillar_ring_center(index: int) -> tuple[float, float]:
+    x, y, w, h = PILLAR_RINGS[index]
+    return x + w * 0.30, y + h / 2.0
+
+
+def build_pillar(fb: Framebuffer, game) -> None:
+    fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.64)
+    px, py, pw, ph = PILLAR_PANEL
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
+    draw_text(fb, 190, 108, "封印三 // 棱镜柱", T.WHITE, scale=4)
+    draw_text(fb, 190, 146, "对照墙上符文，把三枚棱镜环转到对应颜色", T.MUTED, scale=2)
+    fb.line(190, 172, 1090, 172, T.CYAN_DIM, 1, caps=False)
+
+    vx, vy, vw, vh = PILLAR_VIEW
+    fb.chamfer_polygon(vx, vy, vw, vh, 12, fill=T.PANEL_DEEP, border=T.PANEL_EDGE, border_width=1, alpha=0.96)
+    draw_text(fb, vx + vw // 2, vy + vh - 24, "三环同色即校准", T.DIM, scale=2, align="center")
+
+    for i, (x, y, w, h) in enumerate(PILLAR_RINGS):
+        fb.chamfer_polygon(x, y, w, h, 10, fill=T.CARD, border=T.PANEL_EDGE, border_width=1, alpha=0.96)
+        draw_keycap(fb, x + 18, y + 34, str(i + 1), scale=2, color=T.CREAM)
+        draw_text(fb, x + 62, y + 16, PILLAR_RING_NAMES[i], T.WHITE, scale=3)
+        draw_text(fb, x + w - 18, y + 16, "目标", T.DIM, scale=2, align="right")
+        # target swatch (small diamond) on the far right
+        draw_diamond(fb, x + w - 40, y + 58, 13, fill=T.PILLAR_COLORS[PILLAR_TARGET[i]], border=T.INK, width=2)
+
+    y = 668
+    x = 190
+    for label in ("1", "2", "3"):
+        x += draw_keycap(fb, x, y, label, scale=2, color=T.CREAM) + 6
+    draw_text(fb, x + 4, y + 6, "旋转棱镜环", T.MUTED, scale=2)
+    x = 470
+    x += draw_keycap(fb, x, y, "ESC", scale=2, color=T.CREAM) + 6
+    draw_text(fb, x, y + 6, "返回", T.MUTED, scale=2)
+    draw_text(fb, 1090, y + 6, "点击色环同样可旋转", T.DIM, scale=2, align="right")
+
+
+def _pillar_body(fb: Framebuffer, vx: float, vy: float, vw: float) -> None:
+    """Static shaft/capital/base of the pillar illustration (drawn between the
+    back and front arcs of each ring so the rings wrap around the column)."""
+    cx = vx + vw // 2
+    # capital
+    fb.fill_rect(cx - 74, vy + 14, 148, 14, (96, 58, 98))
+    fb.fill_rect(cx - 62, vy + 28, 124, 22, (232, 140, 114))
+    # shaft
+    shaft = [(cx - 44, vy + 50), (cx + 44, vy + 50), (cx + 36, vy + 326), (cx - 36, vy + 326)]
+    fb.polygon(shaft, (216, 124, 108))
+    fb.polygon([(cx - 44, vy + 50), (cx - 16, vy + 50), (cx - 12, vy + 326), (cx - 36, vy + 326)], (244, 168, 138))
+    for k in range(-2, 3):
+        fx = cx + k * 15
+        fb.line(fx, vy + 54, fx * 0.98 + cx * 0.02, vy + 322, (176, 92, 96), 1, alpha=0.55, caps=False)
+    # base
+    fb.fill_rect(cx - 58, vy + 326, 116, 24, (96, 58, 98))
+    fb.fill_rect(cx - 76, vy + 350, 152, 18, (232, 140, 114))
+    fb.polygon_outline(shaft, T.INK, 2, closed=True, caps=False)
+    fb.polygon_outline([(cx - 74, vy + 14), (cx + 74, vy + 14), (cx + 74, vy + 28), (cx - 74, vy + 28)], T.INK, 2, closed=True, caps=False)
+    fb.polygon_outline([(cx - 76, vy + 350), (cx + 76, vy + 350), (cx + 76, vy + 368), (cx - 76, vy + 368)], T.INK, 2, closed=True, caps=False)
+
+
+def draw_pillar_dynamic(fb: Framebuffer, game) -> None:
+    solved = bool(game.seals.get("pillar"))
+    t = game.time
+    pulse = 0.5 + 0.5 * math.sin(t * 3.4)
+    vx, vy, vw, vh = PILLAR_VIEW
+    cx = vx + vw // 2
+    steps = 16
+
+    def arc_pts(off: int, rx: float, ry: float, back: bool) -> list[tuple[float, float]]:
+        # back = upper half (phi in [pi, 2pi]) drawn behind the shaft,
+        # front = lower half (phi in [0, pi]) drawn in front of it.
+        a0, a1 = (math.pi, 2.0 * math.pi) if back else (0.0, math.pi)
+        return [(cx + rx * math.cos(a0 + (a1 - a0) * k / steps),
+                 vy + off + ry * math.sin(a0 + (a1 - a0) * k / steps)) for k in range(steps + 1)]
+
+    # 1) back halves of the rings sit behind the pillar
+    for i, off in enumerate(PILLAR_RING_Y):
+        ci = game.pillar["rings"][i]
+        col = T.PILLAR_COLORS[ci]
+        back = arc_pts(off, 64, 19, back=True)
+        fb.polyline(back, T.INK, 11, caps=True)
+        fb.polyline(back, tuple(int(v * 0.72) for v in col), 7, caps=True)
+
+    # 2) pillar body occludes the back arcs
+    _pillar_body(fb, vx, vy, vw)
+
+    # 3) front halves of the rings pass in front of the shaft
+    for i, off in enumerate(PILLAR_RING_Y):
+        ci = game.pillar["rings"][i]
+        col = T.PILLAR_COLORS[ci]
+        aligned = (ci == PILLAR_TARGET[i]) or solved
+        hovered = (game.hover_ring == i) and not solved
+        flash = float(game.pillar["flash"][i])
+        front = arc_pts(off, 64, 19, back=False)
+        if aligned:
+            fb.glow(cx, vy + off + 10, 70, col, 0.26, 4)
+        if hovered:
+            fb.polyline(arc_pts(off, 72, 24, back=True), T.AMBER, 2, caps=True)
+            fb.polyline(arc_pts(off, 72, 24, back=False), T.AMBER, 2, caps=True)
+        fb.polyline(front, T.INK, 11, caps=True)
+        fb.polyline(front, col, 7, caps=True)
+        fb.polyline([(px, py - 3) for px, py in front], tuple(min(255, v + 40) for v in col), 2, caps=False)
+        if flash > 0:
+            fb.polyline(arc_pts(off, 64 + (1.0 - flash) * 24, 19 + (1.0 - flash) * 8, back=False),
+                        col, 2, caps=True, alpha=flash)
+        # front rune stud on the ring
+        fx, fy = cx + 46, vy + off + 13
+        draw_diamond(fb, fx, fy, 8, fill=col, border=T.INK, width=1)
+
+    for i, (x, y, w, h) in enumerate(PILLAR_RINGS):
+        ci = game.pillar["rings"][i]
+        col = T.PILLAR_COLORS[ci]
+        aligned = (ci == PILLAR_TARGET[i]) or solved
+        hovered = (game.hover_ring == i) and not solved
+        if hovered:
+            fb.chamfer_polygon(x, y, w, h, 10, fill=None, border=T.AMBER, border_width=2, alpha=0.9)
+        # current colour swatch
+        swx, swy = x + w - 150, y + 58
+        if aligned:
+            fb.glow(swx, swy, 34, T.GREEN, 0.22, 3)
+        draw_diamond(fb, swx, swy, 24, fill=col, border=T.CYAN_BRIGHT if hovered else T.INK, width=2)
+        draw_text(fb, x + w - 150, y + 16, PILLAR_COLOR_NAMES[ci], T.CREAM, scale=2, align="center")
+        draw_text(fb, x + w - 190, y + 46, "→", T.DIM, scale=2, align="center")
+        if solved:
+            status, scol = "已校准", T.GREEN
+        elif aligned:
+            status, scol = "已对齐", T.GREEN
+        elif game.hint:
+            status, scol = "待旋转", T.AMBER
+        else:
+            status, scol = "待校准", T.MUTED
+        draw_text(fb, x + 62, y + 56, status, scol, scale=2)
+
+    if solved:
+        label = "棱镜柱已校准"
+        bw = text_width(label, 2) + 64
+        bx = vx + (vw - bw) // 2
+        by = vy + vh - 64
+        draw_pill(fb, bx, by, bw, 36, fill=T.GREEN, alpha=1.0, border=T.CYAN_BRIGHT, border_width=2)
+        fb.fill_circle(bx + 22, by + 18, 5, T.INK)
+        draw_text(fb, vx + vw // 2 + 8, by + 11, label, T.INK, scale=2, align="center")
+
+    draw_button(fb, *PILLAR_BACK, "返回", hovered=(game.hover_button == "pillar_back"), primary=False, scale=2)
+
+
+# ---------------------------------------------------------------------------
 # Manual overlay
 # ---------------------------------------------------------------------------
 def build_help(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.68)
     px, py, pw, ph = HELP_PANEL
-    draw_panel(fb, px, py, pw, ph, fill=(22, 22, 42), border=T.CYAN, cut=20, alpha=1.0)
-    draw_text(fb, 246, 138, "生存手册 // 棱镜密室", T.WHITE, scale=3)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
+    draw_text(fb, 246, 134, "生存手册 // 棱镜密室", T.WHITE, scale=4)
     fb.line(246, 176, 1034, 176, T.CYAN_DIM, 1, caps=False)
 
     lx, rx = 246, 640
     y = 196
     draw_text(fb, lx, y, "目标", T.CYAN, scale=2)
-    for line in ("唤醒六边形传送门，需要", "先完成两道封印，然后", "踏入其中即可逃离密室。", "", "1  校准以太核心", "2  接通光路中继", "3  点击开启的传送门"):
+    for line in ("唤醒六边形传送门，需要", "先完成三道封印，然后", "踏入其中即可逃离密室。", "", "1  校准以太核心", "2  接通光路中继", "3  校准棱镜柱", "4  点击开启的传送门"):
         y += 24
-        col = T.CREAM if line[:1] not in "123" else T.AMBER
+        col = T.CREAM if line[:1] not in "1234" else T.AMBER
         draw_text(fb, lx, y, line, col, scale=2)
     y += 36
     draw_text(fb, lx, y, "操作", T.CYAN, scale=2)
-    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转光路镜面", "TAB    半调 / 蓝图", "H      提示      F1  手册", "R      重开      ESC 返回", "F2 分辨率   F11 全屏"):
+    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转镜面 / 棱镜环", "TAB    半调 / 蓝图", "H      提示      F1  手册", "R      重开      ESC 返回", "F2 分辨率   F11 全屏"):
         y += 24
         draw_text(fb, lx, y, line, T.MUTED, scale=2)
 
@@ -729,12 +891,10 @@ def draw_confetti(fb: Framebuffer, game) -> None:
 
 def build_win(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.58)
-    fb.glow(640, 360, 560, (36, 86, 110), 0.28, 5)
     px, py, pw, ph = WIN_PANEL
-    draw_panel(fb, px, py, pw, ph, fill=(20, 20, 40), border=T.AMBER, cut=22, alpha=1.0)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.AMBER, cut=22, alpha=0.96)
     draw_text(fb, 640, 132, "第七密室 // 已通关", T.AMBER, scale=2, align="center")
-    draw_text(fb, 640, 162, "灯还亮着", T.CREAM_LIGHT, scale=7, align="center",
-              shadow=(12, 92, 114), shadow_off=(5, 5))
+    draw_text(fb, 640, 162, "灯还亮着", T.CREAM_LIGHT, scale=7, align="center")
     for sx in (420, 860):
         draw_diamond(fb, sx, 190, 8, fill=T.CYAN, border=T.INK, width=1)
     draw_text(fb, 640, 226, "灯会旧，镜会偏，但只要有人愿意把光重新摆正，清晨就会如约而来。", T.CREAM, scale=2, align="center")
@@ -746,25 +906,25 @@ def build_win(fb: Framebuffer, game) -> None:
         ("用时", fmt_time(game.elapsed)),
         ("核心操作", str(game.stats["core_steps"])),
         ("镜面翻转", str(game.stats["mirror_flips"])),
+        ("棱镜旋转", str(game.stats.get("ring_spins", 0))),
         ("最终视图", mode_txt),
     ]
-    card_w, gap = 196, 24
-    x0 = (W - (4 * card_w + 3 * gap)) // 2
+    card_w, gap = 152, 18
+    x0 = (W - (5 * card_w + 4 * gap)) // 2
     for i, (label, value) in enumerate(stats):
         cx = x0 + i * (card_w + gap)
         cy = 294
-        fb.chamfer_polygon(cx, cy, card_w, 104, 10, fill=(14, 19, 38), border=(60, 76, 116), border_width=2, alpha=1.0,
-                           fill2=(9, 12, 26))
-        draw_text(fb, cx + card_w // 2, cy + 12, label, T.MUTED, scale=1, align="center")
+        fb.chamfer_polygon(cx, cy, card_w, 104, 10, fill=T.CARD, border=T.PANEL_EDGE, border_width=2, alpha=0.96)
+        draw_text(fb, cx + card_w // 2, cy + 12, label, T.MUTED, scale=2, align="center")
         vs = 3 if len(value) <= 6 else 2
-        draw_text(fb, cx + card_w // 2, cy + (42 if vs == 3 else 54), value, T.CREAM_LIGHT, scale=vs, align="center")
+        draw_text(fb, cx + card_w // 2, cy + (44 if vs == 3 else 54), value, T.CREAM_LIGHT, scale=vs, align="center")
         fb.fill_circle(cx + card_w // 2, cy + 94, 3, T.AMBER if i == 0 else T.CYAN)
 
     draw_text(fb, 640, 424, "这个房间里的每一个像素，都出自手写算法。", T.CREAM, scale=2, align="center")
     draw_text(fb, 640, 450, "Bresenham // 中点 // 扫描线 // 裁剪 // 变换", T.CYAN_SOFT, scale=2, align="center")
     bounces = game.relay["trace"].get("bounces", 3) if game.relay["trace"] else 3
-    draw_text(fb, 640, 478, f"封印 2/2   //   光束反射 {bounces} 次   //   核心已锁定", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 673, "R 再玩一次   //   ESC 返回标题", T.MUTED, scale=1, align="center")
+    draw_text(fb, 640, 478, f"封印 3/3   //   光束反射 {bounces} 次   //   核心已锁定", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 670, "R 再玩一次   //   ESC 返回标题", T.MUTED, scale=2, align="center")
 
 
 def draw_win_dynamic(fb: Framebuffer, game) -> None:
@@ -787,8 +947,8 @@ def _display_info(game) -> tuple[tuple[int, int], bool]:
 def build_settings(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.68)
     px, py, pw, ph = SETTINGS_PANEL
-    draw_panel(fb, px, py, pw, ph, fill=(22, 22, 42), border=T.CYAN, cut=20, alpha=1.0)
-    draw_text(fb, 282, 138, "显示设置 // 分辨率与全屏", T.WHITE, scale=3)
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
+    draw_text(fb, 282, 134, "显示设置 // 分辨率与全屏", T.WHITE, scale=4)
     fb.line(282, 180, 998, 180, T.CYAN_DIM, 1, caps=False)
 
     cur, fs = _display_info(game)

@@ -160,41 +160,61 @@ def _load_cjk_font(size: int):
     return _font_cache[fkey]
 
 
+@lru_cache(maxsize=64)
+def _cjk_ref_top(size: int) -> int:
+    """Ink top of a full-height CJK ideograph in the shared em box."""
+    font = _load_cjk_font(size)
+    if font is None:
+        return 0
+    try:
+        return int(font.getbbox("国")[1])
+    except Exception:
+        return 0
+
+
 @lru_cache(maxsize=4096)
 def _cjk_glyph(ch: str, size: int):
-    """Rasterize one CJK glyph to (ink_w, ink_h, runs); None when unavailable.
+    """Rasterize one CJK glyph inside a shared em box: (box_w, box_h, runs).
 
-    runs are horizontal pixel spans (row, start_col, length) relative to the
-    glyph's ink box, exactly like the ROM glyphs.
+    Unlike cropping to the ink box, drawing every glyph at a common origin
+    preserves the font's native vertical placement — punctuation such as
+    ``，`` and ``。`` therefore sits on the baseline instead of floating in the
+    middle of the line.  runs are (row, start_col, length) relative to the em
+    box top-left, so all glyphs share one baseline.
     """
     font = _load_cjk_font(size)
     if font is None:
         return None
+    # Box must cover the full descender: at large sizes the ink reaches
+    # ~1.22 * size, so size + 10 would clip the bottom of big titles.
+    W, H = size + max(2, size // 10), int(round(size * 1.32)) + 2
     try:
         from PIL import Image, ImageDraw
-        x0, y0, x1, y1 = font.getbbox(ch)
+        img = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(img).text((0, 0), ch, font=font, fill=255)
+        # Read the raw luminance bytes instead of a PixelAccess: tobytes() is a
+        # plain immutable bytes object, so no Pillow accessor can ever come back
+        # in an unexpected shape and break the glyph cache mid-frame.
+        data = img.tobytes()
     except Exception:
         return None
-    w, h = x1 - x0, y1 - y0
-    if w <= 0 or h <= 0:
-        return (0, 0, ())
-    img = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(img).text((-x0, -y0), ch, font=font, fill=255)
-    px = img.load()
+    if len(data) != W * H:
+        return None
     runs: list[tuple[int, int, int]] = []
-    for ry in range(h):
+    for ry in range(H):
+        row = ry * W
         col = 0
-        while col < w:
-            if px[col, ry] >= 110:
+        while col < W:
+            if data[row + col] >= 110:
                 start = col
-                while col < w and px[col, ry] >= 110:
+                while col < W and data[row + col] >= 110:
                     col += 1
                 runs.append((ry, start, col - start))
             else:
                 col += 1
     if not runs:
-        return (0, 0, ())
-    return (w, h, tuple(runs))
+        return (W, H, ())
+    return (W, H, tuple(runs))
 
 
 @lru_cache(maxsize=2048)
@@ -213,9 +233,10 @@ def _layout(text: str, scale: int, spacing: int):
                 cells.append(("latin", "?", x, latin_step, GLYPH_W * scale, GLYPH_H * scale))
                 x += latin_step
             else:
-                gw, gh, _runs = g
-                adv = max(csize, gw) + tracking
-                cells.append(("cjk", ch, x, adv, gw, gh))
+                # Full-width CJK cell: punctuation and ideographs share one
+                # advance so columns align, while runs keep native baseline.
+                adv = csize + tracking
+                cells.append(("cjk", ch, x, adv, csize, csize))
                 x += adv
         else:
             up = ch.upper()
@@ -264,6 +285,17 @@ def draw_text(
     """Draw mixed Latin/CJK text.  Returns the logical x coordinate after the text."""
     s = getattr(fb, "scale", 1.0)
     text = text.upper()
+
+    def _norm(col) -> tuple[int, int, int]:
+        try:
+            vals = list(col)[:3]
+        except TypeError:
+            vals = [col] * 3
+        return tuple(max(0, min(255, int(v))) for v in (vals + [0, 0, 0])[:3])  # type: ignore[return-value]
+
+    color = _norm(color)
+    if shadow is not None:
+        shadow = _norm(shadow)
     # Work in physical pixels so glyphs stay sharp at higher render scales.
     scale = max(1, int(round(scale * s)))
     spacing = max(1, int(round(spacing * s)))
@@ -277,7 +309,7 @@ def draw_text(
 
     px_arr = fb.px
     fh, fw = fb.h, fb.w
-    latin_h = GLYPH_H * scale
+    cjk_top = _cjk_ref_top(csize)
 
     def paint(ox: int, oy: int, col, a: float) -> None:
         opaque = a >= 0.999
@@ -302,7 +334,9 @@ def draw_text(
                 g = _cjk_glyph(ch, csize)
                 if not g or not g[2]:
                     continue
-                top = oy + max(0, (latin_h - ih) // 2)
+                # Align the ideograph ink top to oy; punctuation keeps its
+                # native low position on the shared baseline.
+                top = oy - cjk_top
                 if opaque:
                     for ry, c0, ln in g[2]:
                         y0 = top + ry

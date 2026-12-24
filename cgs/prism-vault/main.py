@@ -65,6 +65,13 @@ def _run_gl_test(out_path: str) -> int:
 
 
 def main(argv=None) -> int:
+    # Dump a native stack trace to stderr if the interpreter dies inside a C
+    # extension (GLFW/OpenGL), so a hard crash leaves a readable diagnostic.
+    try:
+        import faulthandler
+        faulthandler.enable()
+    except Exception:
+        pass
     parser = argparse.ArgumentParser(description="PRISM VAULT - isometric escape room on a software rasterizer")
     parser.add_argument("--gl-test", nargs="?", const=os.path.join(HERE, "docs", "screenshots", "gl_live.png"),
                         metavar="PNG", help="render one frame through OpenGL, read it back and exit")
@@ -113,9 +120,7 @@ def main(argv=None) -> int:
         game = state["game"]
         if game is not None:
             game.room = state["room"]
-            game.ui_cache = None
-            game.ui_key = None
-            game.ui_epoch += 1
+            game.on_screen_switch()
         return state["fb"]
 
     state["room"] = RoomRenderer()
@@ -139,6 +144,8 @@ def main(argv=None) -> int:
         view.run(game, state["fb"])
     except Exception as exc:
         print("Runtime error:", exc)
+        import traceback
+        traceback.print_exc()
         try:
             view.close()
         except Exception:

@@ -35,10 +35,16 @@ GREEN = (112, 240, 184)
 GREEN_DIM = (44, 150, 126)
 RED = (255, 112, 118)
 
-# UI
-PANEL = (22, 22, 42)
+# Prism pillar runes: the third seal cycles through these four colours.
+PILLAR_COLORS = (CYAN, AMBER, CREAM_LIGHT, CORAL_LIGHT)
+PILLAR_TARGET = (0, 1, 2)   # wall banner order: cyan, amber, cream
+
+# UI — restrained sci-fi chrome: one primary accent (CYAN), semantic
+# AMBER/GREEN/RED, and a single low-saturation border tone for all edges.
+PANEL = (20, 22, 38)
 PANEL_DEEP = (13, 16, 34)
-PANEL_EDGE = (62, 78, 122)
+PANEL_EDGE = (64, 82, 118)
+CARD = (15, 19, 36)
 WHITE = (244, 240, 236)
 MUTED = (166, 156, 190)
 DIM = (104, 98, 138)

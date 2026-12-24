@@ -90,13 +90,14 @@ INTRO_PAGES: tuple[StoryPage, ...] = (
         "序章 · 四", "把光点亮",
         (
             "校准核心，是让心回到它本来的方向；",
-            "引光入器，是让光抵达它该去的地方。",
+            "引光入器，是让光抵达它该去的地方；",
+            "校准棱镜，是让散落的光各归其位。",
             "",
-            "两道封印都亮起时，门会醒来。",
+            "三道封印都亮起时，门会醒来。",
             "别怕——门的那边不是远方，",
             "是你终于愿意带着这盏灯，走进的清晨。",
         ),
-        "seals", "两道封印，一把钥匙",
+        "seals", "三道封印，一把钥匙",
     ),
 )
 
@@ -257,15 +258,17 @@ def _art_lighthouse(fb: Framebuffer, x: float, y: float, w: float, h: float) -> 
         wy = horizon + 16 + k * 21
         wx = x + 20 + ((k * 53) % 150)
         fb.line(wx, wy, wx + 34 + (k % 3) * 12, wy, (220, 170, 200), 1, alpha=0.20, caps=False)
-    # cliff
-    cliff = [(x + w * 0.58, horizon + 34), (x + w * 0.70, horizon + 4), (x + w * 0.86, horizon - 8),
-             (x + w, horizon - 16), (x + w, y + h), (x + w * 0.50, y + h)]
+    # cliff with a level summit so the lighthouse and keeper's house stand on solid ground
+    plat = horizon + 2
+    cliff = [(x + w * 0.50, horizon + 42), (x + w * 0.60, plat),
+             (x + w, plat), (x + w, y + h), (x + w * 0.46, y + h)]
     fb.polygon(cliff, (26, 19, 48))
-    fb.line(x + w * 0.58, horizon + 34, x + w * 0.86, horizon - 8, (236, 142, 112), 2, alpha=0.55, caps=False)
-    # lighthouse + keeper's house
-    lx = x + w * 0.80
-    _lighthouse(fb, lx, horizon - 2, 218, lit=True, beam_left=True, beam_scale=1.35)
-    hx, hy = lx - 86, horizon + 16
+    fb.line(x + w * 0.50, horizon + 42, x + w * 0.60, plat, (236, 142, 112), 2, alpha=0.55, caps=False)
+    fb.line(x + w * 0.60, plat, x + w, plat, (236, 142, 112), 2, alpha=0.35, caps=False)
+    # lighthouse + keeper's house, both seated on the level summit
+    lx = x + w * 0.84
+    _lighthouse(fb, lx, plat, 218, lit=True, beam_left=True, beam_scale=1.35)
+    hx, hy = x + w * 0.62, plat
     fb.polygon([(hx, hy), (hx + 52, hy), (hx + 52, hy - 30), (hx, hy - 30)], (30, 22, 52))
     fb.polygon([(hx - 6, hy - 30), (hx + 58, hy - 30), (hx + 26, hy - 46)], (22, 16, 40))
     fb.fill_rect(hx + 18, hy - 20, 10, 12, (255, 216, 150))
@@ -625,17 +628,12 @@ def _mode_title(mode: str) -> str:
 def build_story(fb: Framebuffer, page: StoryPage, index: int, total: int, mode: str) -> None:
     """Static layer: backdrop, illustration card, heading, page dots."""
     accent = _accent(mode)
-    # backdrop: deep plum gradient with a soft glow behind the illustration
+    # backdrop: deep plum gradient
     _vgrad(fb, 0, 0, W, H, (16, 13, 36), (26, 19, 46))
-    rng = random.Random(900 + index)
-    for _ in range(46):
-        fb.fill_circle(rng.random() * W, rng.random() * H * 0.9, 1 if rng.random() < 0.8 else 2, (200, 196, 232), rng.uniform(0.10, 0.40))
-    fb.glow(ART_RECT[0] + ART_RECT[2] / 2, ART_RECT[1] + ART_RECT[3] / 2, 330, accent, 0.10, 5)
-    fb.glow(TEXT_X + 240, 400, 300, (90, 70, 140), 0.10, 4)
 
     # illustration card
     ax, ay, aw, ah = ART_RECT
-    draw_panel(fb, ax, ay, aw, ah, fill=(13, 15, 32), border=accent, cut=20, alpha=1.0, shadow=True, accent=True)
+    draw_panel(fb, ax, ay, aw, ah, fill=T.PANEL_DEEP, border=accent, cut=20, alpha=0.96)
     ix, iy, iw, ih = ax + 8, ay + 8, aw - 16, ah - 16
     inner = Framebuffer(iw, ih, (12, 12, 28), scale=fb.scale)
     _ART[page.art](inner, 0, 0, iw, ih)
@@ -644,19 +642,15 @@ def build_story(fb: Framebuffer, page: StoryPage, index: int, total: int, mode: 
     hh = min(py1 - py0, inner.h)
     ww = min(px1 - px0, inner.w)
     fb.px[py0:py0 + hh, px0:px0 + ww] = inner.px[:hh, :ww]
-    fb.polygon_outline(chamfer_pts(ax + 6, ay + 6, aw - 12, ah - 12, 15), accent, width=1, closed=True, alpha=0.35, caps=False)
     draw_text(fb, ax + aw // 2, ay + ah + 10, page.caption, DIMTXT, scale=2, align="center")
 
     # heading block
-    draw_diamond(fb, TEXT_X + 5, KICKER_Y + 7, 5, fill=accent)
-    draw_text(fb, TEXT_X + 20, KICKER_Y, page.kicker, accent, scale=2)
-    draw_text(fb, TEXT_X + 20 + text_width(page.kicker, 2) + 18, KICKER_Y,
+    draw_text(fb, TEXT_X, KICKER_Y, page.kicker, accent, scale=2)
+    draw_text(fb, TEXT_X + text_width(page.kicker, 2) + 18, KICKER_Y,
               f"共 {total} 页", DIMTXT, scale=2)
-    draw_text(fb, TEXT_X, TITLE_Y, page.title, T.CREAM_LIGHT, scale=5,
-              shadow=(12, 84, 108) if mode == "intro" else (96, 54, 20), shadow_off=(3, 3))
+    draw_text(fb, TEXT_X, TITLE_Y, page.title, T.CREAM_LIGHT, scale=5)
     fb.line(TEXT_X, DIVIDER_Y, 1180, DIVIDER_Y, accent, 1, alpha=0.55, caps=False)
     fb.line(TEXT_X, DIVIDER_Y, TEXT_X + 120, DIVIDER_Y, accent, 2, alpha=0.95, caps=False)
-    draw_diamond(fb, 1180, DIVIDER_Y, 4, fill=accent)
 
     # page dots + key hint
     for i in range(total):
@@ -704,11 +698,6 @@ def draw_story_dynamic(fb: Framebuffer, game, page: StoryPage, index: int, total
         y += LINE_H
     if caret is not None and int(t * 3.0) % 2 == 0:
         fb.fill_rect(caret[0], caret[1], 3, 20, accent)
-    if complete:
-        # small breathing ornament at the end of the text block
-        oy = y + 6
-        pulse = 0.5 + 0.5 * math.sin(t * 3.0)
-        draw_diamond(fb, TEXT_X + 10, oy + 6, 5 + pulse, fill=accent, border=T.INK, width=1)
 
     # fade-in from black on every page turn
     if fade < 1.0:
@@ -716,10 +705,5 @@ def draw_story_dynamic(fb: Framebuffer, game, page: StoryPage, index: int, total
 
     # navigation
     draw_button(fb, *STORY_SKIP, "跳过", hovered=(game.hover_button == "story_skip"), primary=False, scale=2)
-    nx, ny, nw, nh = STORY_NEXT
     draw_button(fb, *STORY_NEXT, next_label(mode, index), hovered=(game.hover_button == "story_next"),
                 primary=True, color=accent, scale=2)
-    if complete:
-        pulse = 0.5 + 0.5 * math.sin(t * 4.2)
-        fb.chamfer_polygon(nx - 4, ny - 4, nw + 8, nh + 8, 11, fill=None, border=accent,
-                           border_width=1, alpha=0.20 + 0.30 * pulse)

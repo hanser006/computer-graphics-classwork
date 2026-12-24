@@ -532,8 +532,14 @@ class Framebuffer:
             return 0
         ys = [p[1] for p in pts]
         ymin, ymax = min(ys), max(ys)
-        y_start = math.ceil(ymin - 0.5)
-        y_end = math.ceil(ymax - 0.5) - 1
+        y_start_raw = math.ceil(ymin - 0.5)
+        y_end_raw = math.ceil(ymax - 0.5) - 1
+        if y_end_raw < y_start_raw:
+            return 0
+        # Clamp the scan range to the framebuffer: a stray huge coordinate must
+        # never turn the edge-table loop into a multi-second stall.
+        y_start = max(0, y_start_raw)
+        y_end = min(self.h - 1, y_end_raw)
         if y_end < y_start:
             return 0
 
@@ -546,8 +552,8 @@ class Framebuffer:
                 continue
             if y0 > y1:
                 x0, x1, y0, y1 = x1, x0, y1, y0
-            first = math.ceil(y0 - 0.5)
-            last = math.ceil(y1 - 0.5) - 1
+            first = max(y_start, math.ceil(y0 - 0.5))
+            last = min(y_end, math.ceil(y1 - 0.5) - 1)
             if last < first:
                 continue
             inv = (x1 - x0) / (y1 - y0)
@@ -557,7 +563,7 @@ class Framebuffer:
         active: list[list[float]] = []
         c_top = np.asarray(color, dtype=np.float32)
         c_bot = np.asarray(color2 if color2 is not None else color, dtype=np.float32)
-        span = max(1, y_end - y_start)
+        span = max(1, y_end_raw - y_start_raw)
         total = 0
         for y in range(y_start, y_end + 1):
             new_edges = buckets.get(y)
@@ -569,7 +575,7 @@ class Framebuffer:
             if not active:
                 continue
             if color2 is not None:
-                t = (y - y_start) / span
+                t = (y - y_start_raw) / span
                 row_color = tuple(int(round(c_top[k] * (1.0 - t) + c_bot[k] * t)) for k in range(3))
             else:
                 row_color = color

@@ -15,21 +15,24 @@
 - **剧情**：序章《第七层》4 页 + 尾声《走进清晨》3 页 + 通关总结页《灯还亮着》，7 幅插画全部由手写图元绘制，无图片素材；支持打字机效果、翻页与跳过。
 - **谜题一 · 以太核心**：点击晶体，用 `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚（每步 15°）将三轴对齐。
 - **谜题二 · 光路中继**：点击光球，用 `1` `2` `3` 翻转三面镜子，使光束命中接收器。
-- **交互**：传送门充能展开后点击进入通关；`TAB` 半调/蓝图模式切换、`H` 提示、`F1` 生存手册、`R` 重开、`ESC` 返回。
+- **谜题三 · 棱镜柱**：点击房间中央的八棱柱，用 `1` `2` `3`（或点击色环）旋转上/中/下三枚棱镜环，转到青 / 琥珀 / 米白（对应墙上符文横幅顺序）。
+- **交互**：三道封印全部完成后传送门充能展开，点击进入通关；`TAB` 半调/蓝图模式切换、`H` 提示、`F1` 生存手册、`F2` 分辨率、`F11` 全屏、`R` 重开、`ESC` 返回。
 
 完整玩法见 [玩法介绍.md](prism-vault/docs/玩法介绍.md)。
 
 | 按键 | 作用 |
 | --- | --- |
-| 鼠标左键 | 点击物体 / 按钮 / 镜面 |
+| 鼠标左键 | 点击物体 / 按钮 / 镜面 / 色环（标题页点“推开那扇门”进入） |
 | `Space` / `Enter` / `→` | 序章与尾声翻页 |
 | `ESC` | 跳过 / 关闭弹窗 / 返回 |
 | `TAB` | 半调模式 ↔ 蓝图模式 |
 | `H` | 提示 |
 | `F1` | 生存手册 |
+| `F2` / `F11` | 循环切换预设分辨率 / 全屏切换 |
 | `R` | 重开本局 |
 | 核心弹窗 | `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚 |
 | 光路弹窗 | `1` `2` `3` 翻转镜面 A/B/C |
+| 棱镜柱弹窗 | `1` `2` `3` 旋转上/中/下棱镜环（青→琥珀→米白→珊瑚循环） |
 
 ---
 
@@ -73,13 +76,13 @@ cgs/
     │   ├── meshes.py            长方体 / 正棱柱 / 正二十面体、Lambert 着色、画家算法
     │   ├── theme.py             调色板
     │   ├── ui.py                面板、胶囊、按钮、键帽等控件（全部由图元拼出）
-    │   ├── room.py              等距石室场景：静态缓存 + 动态层
+    │   ├── room.py              等距石室场景：静态缓存 + 动态层（传送门/晶体/光路/棱镜柱）
     │   ├── story.py             剧情层：序章 4 页 + 尾声 3 页，7 幅纯图元插画
-    │   ├── overlays.py          HUD、标题页、弹窗、手册、通关总结页
-    │   ├── game.py              状态机、谜题规则、输入处理
-    │   └── glview.py            GLFW 窗口 + GLSL 330 着色器 + 单四边形贴图
+    │   ├── overlays.py          HUD、标题页、核心/光路/棱镜柱弹窗、设置、手册、通关总结页
+    │   ├── game.py              状态机、三处解谜规则、输入处理
+    │   └── glview.py            GLFW 窗口 + GLSL 330 着色器 + 单四边形贴图（帧边界应用显示切换）
     ├── tools/make_screenshots.py 算法演示板与截图生成脚本
-    ├── tests/                    51 项自动化测试
+    ├── tests/                    62 项自动化测试
     └── docs/
         ├── 玩法介绍.md
         └── screenshots/          运行效果截图
@@ -95,7 +98,8 @@ cgs/
 | ![序章](prism-vault/docs/screenshots/01a_prologue_1.png) 序章插画 | ![蓝图](prism-vault/docs/screenshots/03_blueprint.png) 蓝图模式 |
 | ![以太核心](prism-vault/docs/screenshots/04_core.png) 封印一：以太核心 | ![核心对齐](prism-vault/docs/screenshots/05_core_aligned.png) 三轴对齐 |
 | ![光路中继](prism-vault/docs/screenshots/06_relay.png) 封印二：光路中继 | ![光路接通](prism-vault/docs/screenshots/07_relay_solved.png) 光路接通 |
-| ![传送门](prism-vault/docs/screenshots/08_portal_open.png) 传送门展开 | ![通关总结](prism-vault/docs/screenshots/09_win.png) 通关总结《灯还亮着》 |
+| ![棱镜柱](prism-vault/docs/screenshots/07b_pillar.png) 封印三：棱镜柱 | ![棱镜柱校准](prism-vault/docs/screenshots/07c_pillar_solved.png) 棱镜环校准完成 |
+| ![传送门](prism-vault/docs/screenshots/08_portal_open.png) 三封印后传送门展开 | ![通关总结](prism-vault/docs/screenshots/09_win.png) 通关总结《灯还亮着》 |
 | ![生存手册](prism-vault/docs/screenshots/10_manual.png) 生存手册 | ![算法演示板](prism-vault/docs/screenshots/00_algorithms.png) 算法演示板 |
 
 `prism-vault/docs/screenshots/gl_live.png` 为经 OpenGL 纹理上屏后 `glReadPixels` 回读得到的真实画面。
@@ -111,7 +115,7 @@ cd prism-vault
 pip install -r requirements.txt
 python main.py                       # 打开游戏窗口（Windows 也可双击 play.bat）
 python main.py --gl-test             # 无窗口渲染一帧 → OpenGL 回读校验
-python -m unittest discover -s tests # 51 项自动化测试
+python -m unittest discover -s tests # 62 项自动化测试
 ```
 
 详细技术说明见 [prism-vault/README.md](prism-vault/README.md)。

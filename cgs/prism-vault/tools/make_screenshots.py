@@ -5,8 +5,9 @@
 * 00_algorithms.png  - a poster sheet exercising every hand-written primitive
 * 01..10_*.png       - real game states reached by driving the public input
                         handlers (clicks / keys), not by poking internals;
-                        includes the 4 prologue pages (01a-01d) and the
-                        3 epilogue pages (09a-09c) before the summary (09_win)
+                        includes the 4 prologue pages (01a-01d), the three
+                        seals (core, relay, prism pillar 07b/07c) and the
+                        3 epilogue pages (09a-09c) before summary (09_win)
 * gl_live.png        - produced separately by `python main.py --gl-test`
 """
 from __future__ import annotations
@@ -30,7 +31,10 @@ from prism.raster import (
     Framebuffer, clip_line_cohen_sutherland, clip_polygon_sutherland_hodgman,
     lerp_color, midpoint_circle_points,
 )
-from prism.room import CORE_XY, CORE_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer
+from prism.room import (
+    CORE_XY, CORE_Z, PILLAR_XY, PILLAR_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z,
+    RoomRenderer,
+)
 from prism.transform import IsoProjector, euler_core_matrix
 
 OUT = os.path.join(ROOT, "docs", "screenshots")
@@ -216,13 +220,13 @@ def make_game_shots() -> None:
     shot("01_start.png")
 
     # 01a-01d prologue: four story pages, each allowed to finish typing
-    game.on_mouse_down(640, 400)
+    game.on_mouse_down(*O.start_btn_center())
     assert game.state == "intro", game.state
     for i in range(4):
         _advance(game, 6.0)                       # typewriter completes
         assert game.story_reveal or game.story_t * 26.0 > 100
         shot(f"01{'abcd'[i]}_prologue_{i + 1}.png")
-        _press(game, glfw.KEY_SPACE)              # turn the page
+        _press(game, glfw.KEY_SPACE)              # reveal is complete -> turn the page
         _advance(game, 0.3)
     assert game.state == "playing", game.state
 
@@ -261,10 +265,26 @@ def make_game_shots() -> None:
     shot("07_relay_solved.png")
     _advance(game, 1.8)
 
+    # 07b/07c prism pillar (third seal)
+    game.on_mouse_down(*room.P.project(*PILLAR_XY, PILLAR_Z))
+    assert game.state == "pillar", game.state
+    _advance(game, 0.2)
+    shot("07b_pillar.png")
+    n_col = len(T.PILLAR_COLORS)
+    for i, key in enumerate((glfw.KEY_1, glfw.KEY_2, glfw.KEY_3)):
+        for _ in range((O.PILLAR_TARGET[i] - game.pillar["rings"][i]) % n_col):
+            _press(game, key)
+            _advance(game, 0.05)
+    assert game.seals["pillar"], "pillar should be solved"
+    _advance(game, 0.2)
+    shot("07c_pillar_solved.png")
+    _advance(game, 1.6)                           # wait for auto-close
+
     # 08 portal open in the chamber (with hint callouts on)
     _press(game, glfw.KEY_H)
     game.on_mouse_move(640, 742)
-    _advance(game, 1.2)
+    _advance(game, 2.6)
+    assert game.portal_open >= 0.99, game.portal_open
     shot("08_portal_open.png")
     _press(game, glfw.KEY_H)
 

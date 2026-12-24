@@ -13,6 +13,7 @@ from .overlays import (
     CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID, MIRROR_CELLS,
     SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
     SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS, START_SETTINGS_BTN,
+    PILLAR_BACK, PILLAR_RINGS, PILLAR_TARGET,
     cell_center, grid_rect, mirror_center, point_in_circle, point_in_rect,
 )
 from .raster import Framebuffer, clip_line_cohen_sutherland
@@ -22,6 +23,8 @@ CORE_STEP = 15.0
 CORE_TOL = 7.5
 CORE_LOCK_TIME = 1.15
 RELAY_CLOSE_TIME = 1.6
+PILLAR_CLOSE_TIME = 1.0
+PILLAR_START = (1, 3, 0)            # initial rune indices, top / middle / bottom
 MIRROR_CHARS = ("\\", "/")
 DIRS = {"R": (1, 0), "D": (0, 1), "L": (-1, 0), "U": (0, -1)}
 
@@ -55,7 +58,7 @@ class Game:
         self.settings_return = "playing"
         self.started = (state != "start")
         self.elapsed = 0.0
-        self.seals = {"core": False, "relay": False}
+        self.seals = {"core": False, "relay": False, "pillar": False}
         self.core = {
             "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "target": CORE_TARGET,
             "lock_timer": 0.0, "just_solved": False,
@@ -65,11 +68,16 @@ class Game:
             "flips": 0, "flash": [0.0, 0.0, 0.0], "trace": None,
             "close_timer": 0.0, "just_solved": False,
         }
+        self.pillar = {
+            "rings": list(PILLAR_START), "target": tuple(PILLAR_TARGET),
+            "spins": 0, "flash": [0.0, 0.0, 0.0],
+            "close_timer": 0.0, "just_solved": False,
+        }
         self.portal_open = 0.0
         self.story_page = 0
         self.story_t = 0.0
         self.story_reveal = False
-        self.stats = {"core_steps": 0, "mirror_flips": 0}
+        self.stats = {"core_steps": 0, "mirror_flips": 0, "ring_spins": 0}
         self.toast = None
         self.toast_t = 0.0
         self.confetti = []
@@ -79,6 +87,7 @@ class Game:
         self.hover = None
         self.hover_button = None
         self.hover_mirror = None
+        self.hover_ring = None
         self.compute_trace()
         self._update_hover()
 
@@ -122,6 +131,9 @@ class Game:
         if self.state not in ("intro", "ending"):
             return
         pages = self._story_pages()
+        if not pages:
+            return
+        self.story_page = max(0, min(self.story_page, len(pages) - 1))
         page = pages[self.story_page]
         total = S.page_chars(page)
         if not self.story_reveal and self.story_t * S.CPS < total:
@@ -138,6 +150,18 @@ class Game:
             self._enter_play()
         else:
             self._win()
+
+    def on_screen_switch(self) -> None:
+        """Called when resolution/fullscreen changes and framebuffers rebuild.
+
+        Finishes the current story page's typewriter so the next "继续" click
+        turns the page immediately instead of being consumed by reveal-first.
+        """
+        self.ui_cache = None
+        self.ui_key = None
+        self.ui_epoch += 1
+        if self.state in ("intro", "ending"):
+            self.story_reveal = True
 
     def _story_skip(self) -> None:
         if self.state == "intro":
@@ -251,6 +275,23 @@ class Game:
             self.core["lock_timer"] = CORE_LOCK_TIME
             self.core["just_solved"] = True
 
+    # ------------------------------------------------------------------ pillar logic
+    def spin_ring(self, index: int) -> None:
+        """Cycle one prism ring through the four rune colours."""
+        if self.seals["pillar"] or not (0 <= index < 3):
+            return
+        from . import theme as T
+        n = len(T.PILLAR_COLORS)
+        self.pillar["rings"][index] = (self.pillar["rings"][index] + 1) % n
+        self.pillar["flash"][index] = 1.0
+        self.pillar["spins"] += 1
+        self.stats["ring_spins"] += 1
+        if tuple(self.pillar["rings"]) == tuple(self.pillar["target"]):
+            self.seals["pillar"] = True
+            self.pillar["close_timer"] = PILLAR_CLOSE_TIME
+            self.pillar["just_solved"] = True
+            self.hover_ring = None
+
     # ------------------------------------------------------------------ transitions
     def _open_core(self) -> None:
         self.state = "core"
@@ -262,6 +303,15 @@ class Game:
         self.core["just_solved"] = False
         self._update_hover()
 
+    def _seals_done(self) -> int:
+        return int(self.seals["core"]) + int(self.seals["relay"]) + int(self.seals["pillar"])
+
+    def _notify_seal(self, text: str) -> None:
+        if self._seals_done() >= 3:
+            self.notify("三封印完成 // 传送门已苏醒", 3.6)
+        else:
+            self.notify(text, 3.2)
+
     def _close_core(self) -> None:
         just = self.core["just_solved"]
         self.core["just_solved"] = False
@@ -271,10 +321,7 @@ class Game:
         self.ui_cache = None
         self._update_hover()
         if just:
-            if self.seals["relay"]:
-                self.notify("双封印完成 // 传送门已苏醒", 3.6)
-            else:
-                self.notify("封印一完成 // 核心已同步", 3.2)
+            self._notify_seal("封印一完成 // 核心已同步")
 
     def _open_relay(self) -> None:
         self.state = "relay"
@@ -297,10 +344,28 @@ class Game:
         self.ui_cache = None
         self._update_hover()
         if just:
-            if self.seals["core"]:
-                self.notify("双封印完成 // 传送门已苏醒", 3.6)
-            else:
-                self.notify("封印二完成 // 光路已接通", 3.2)
+            self._notify_seal("封印二完成 // 光路已接通")
+
+    def _open_pillar(self) -> None:
+        self.state = "pillar"
+        self.ui_epoch += 1
+        self.ui_cache = None
+        self.toast = None
+        self.toast_t = 0.0
+        self.pillar["close_timer"] = 0.0
+        self.pillar["just_solved"] = False
+        self._update_hover()
+
+    def _close_pillar(self) -> None:
+        just = self.pillar["just_solved"]
+        self.pillar["just_solved"] = False
+        self.pillar["close_timer"] = 0.0
+        self.state = "playing"
+        self.ui_epoch += 1
+        self.ui_cache = None
+        self._update_hover()
+        if just:
+            self._notify_seal("封印三完成 // 棱镜柱已校准")
 
     def _open_help(self) -> None:
         if self.state == "help":
@@ -340,11 +405,11 @@ class Game:
         if self.portal_open >= 0.95:
             self._enter_ending()
             return
-        if self.seals["core"] and self.seals["relay"]:
+        if self.seals["core"] and self.seals["relay"] and self.seals["pillar"]:
             self.notify("传送门仍在稳定中……", 2.0)
         else:
-            done = int(self.seals["core"]) + int(self.seals["relay"])
-            self.notify(f"传送门封闭 // 已完成 {done}/2 道封印", 2.4)
+            done = self._seals_done()
+            self.notify(f"传送门封闭 // 已完成 {done}/3 道封印", 2.4)
 
     # ------------------------------------------------------------------ update
     def update(self, dt: float) -> None:
@@ -354,14 +419,16 @@ class Game:
             self.toast_t = max(0.0, self.toast_t - dt)
             if self.toast_t == 0:
                 self.toast = None
-        if self.state in ("playing", "core", "relay"):
+        if self.state in ("playing", "core", "relay", "pillar"):
             self.elapsed += dt
         if self.state in ("intro", "ending"):
             self.story_t += dt
         for i in range(3):
             if self.relay["flash"][i] > 0:
                 self.relay["flash"][i] = max(0.0, self.relay["flash"][i] - dt / 0.35)
-        if self.seals["core"] and self.seals["relay"] and self.state not in ("start", "won"):
+            if self.pillar["flash"][i] > 0:
+                self.pillar["flash"][i] = max(0.0, self.pillar["flash"][i] - dt / 0.35)
+        if self.seals["core"] and self.seals["relay"] and self.seals["pillar"] and self.state not in ("start", "won"):
             self.portal_open = min(1.0, self.portal_open + dt / 1.6)
         if self.state == "core" and self.core["lock_timer"] > 0:
             self.core["lock_timer"] = max(0.0, self.core["lock_timer"] - dt)
@@ -371,6 +438,10 @@ class Game:
             self.relay["close_timer"] = max(0.0, self.relay["close_timer"] - dt)
             if self.relay["close_timer"] == 0.0:
                 self._close_relay()
+        if self.state == "pillar" and self.pillar["close_timer"] > 0:
+            self.pillar["close_timer"] = max(0.0, self.pillar["close_timer"] - dt)
+            if self.pillar["close_timer"] == 0.0:
+                self._close_pillar()
         if self.state == "won":
             rng = self.confetti_rng
             for p in self.confetti:
@@ -393,6 +464,7 @@ class Game:
         self.hover = None
         self.hover_button = None
         self.hover_mirror = None
+        self.hover_ring = None
         if self.state in ("intro", "ending"):
             if point_in_rect(x, y, S.STORY_NEXT):
                 self.hover_button = "story_next"
@@ -422,10 +494,13 @@ class Game:
             cx, cy = P.project(10.2, 3.6, 3.65)
             rx, ry = P.project(1.9, 7.5, 2.25)
             px, py = P.project(0.0, 4.6, 3.25)
+            kx, ky = P.project(4.2, 3.0, 2.4)
             if point_in_circle(x, y, cx, cy + 8, 82):
                 self.hover = "core"
             elif point_in_circle(x, y, rx, ry, 64):
                 self.hover = "relay"
+            elif point_in_circle(x, y, kx, ky, 84):
+                self.hover = "pillar"
             elif point_in_circle(x, y, px, py, 104):
                 self.hover = "portal"
             return
@@ -442,6 +517,16 @@ class Game:
                     mx, my = mirror_center(i)
                     if point_in_circle(x, y, mx, my, 34):
                         self.hover_mirror = i
+                        break
+            return
+        if self.state == "pillar":
+            if point_in_rect(x, y, PILLAR_BACK):
+                self.hover_button = "pillar_back"
+                return
+            if not self.seals["pillar"]:
+                for i in range(3):
+                    if point_in_rect(x, y, PILLAR_RINGS[i]):
+                        self.hover_ring = i
                         break
             return
         if self.state == "help":
@@ -499,6 +584,8 @@ class Game:
                 self._open_core()
             elif self.hover == "relay":
                 self._open_relay()
+            elif self.hover == "pillar":
+                self._open_pillar()
             elif self.hover == "portal":
                 self._click_portal()
         elif self.state == "core":
@@ -511,6 +598,13 @@ class Game:
                 idx = self.hover_mirror
                 self.toggle_mirror(idx)
                 self._update_hover()
+        elif self.state == "pillar":
+            if self.hover_button == "pillar_back":
+                self._close_pillar()
+            elif self.hover_ring is not None and not self.seals["pillar"]:
+                idx = self.hover_ring
+                self.spin_ring(idx)
+                self._update_hover()
         elif self.state == "help":
             if self.hover_button == "help_close":
                 self._close_help()
@@ -519,9 +613,17 @@ class Game:
                 idx = int(self.hover_button[4:])
                 presets = O.res_presets()
                 if 0 <= idx < len(presets) and self.display is not None:
-                    self.display.set_resolution(*presets[idx])
+                    req = getattr(self.display, "request_resolution", None)
+                    if req is not None:
+                        req(*presets[idx])
+                    else:
+                        self.display.set_resolution(*presets[idx])
             elif self.hover_button == "settings_fs" and self.display is not None:
-                self.display.toggle_fullscreen()
+                req = getattr(self.display, "request_toggle_fullscreen", None)
+                if req is not None:
+                    req()
+                else:
+                    self.display.toggle_fullscreen()
             elif self.hover_button == "settings_close":
                 self._close_settings()
         elif self.state == "won":
@@ -567,6 +669,8 @@ class Game:
                     self._close_core()
             elif self.state == "relay":
                 self._close_relay()
+            elif self.state == "pillar":
+                self._close_pillar()
             elif self.state == "playing":
                 self._open_help()
             elif self.state == "won":
@@ -601,10 +705,19 @@ class Game:
                 self.toggle_mirror(mapping[key])
                 self._update_hover()
             return
+        if self.state == "pillar":
+            mapping = {glfw.KEY_1: 0, glfw.KEY_2: 1, glfw.KEY_3: 2,
+                       glfw.KEY_KP_1: 0, glfw.KEY_KP_2: 1, glfw.KEY_KP_3: 2}
+            if key in mapping and not self.seals["pillar"]:
+                self.spin_ring(mapping[key])
+                self._update_hover()
+            return
 
     # ------------------------------------------------------------------ render
     def _ui_key(self):
-        solved = bool(self.seals.get("relay")) if self.state == "relay" else False
+        solved = False
+        if self.state in ("relay", "pillar"):
+            solved = bool(self.seals.get(self.state))
         page = self.story_page if self.state in ("intro", "ending") else 0
         return (self.ui_epoch, self.state, solved, page)
 
@@ -622,6 +735,7 @@ class Game:
                 self.room.render(cache, self)
             builder = {
                 "start": O.build_start, "core": O.build_core, "relay": O.build_relay,
+                "pillar": O.build_pillar,
                 "help": O.build_help, "won": O.build_win, "settings": O.build_settings,
             }[self.state]
             builder(cache, self)
@@ -636,11 +750,12 @@ class Game:
             idx = min(self.story_page, len(pages) - 1)
             S.draw_story_dynamic(fb, self, pages[idx], idx, len(pages), self.state)
             return
-        if self.state in ("start", "core", "relay", "help", "won", "settings"):
+        if self.state in ("start", "core", "relay", "pillar", "help", "won", "settings"):
             self._ensure_ui_cache()
             fb.copy_from(self.ui_cache)
             dynamic = {
                 "start": O.draw_start_dynamic, "core": O.draw_core_dynamic, "relay": O.draw_relay_dynamic,
+                "pillar": O.draw_pillar_dynamic,
                 "help": O.draw_help_dynamic, "won": O.draw_win_dynamic, "settings": O.draw_settings_dynamic,
             }[self.state]
             dynamic(fb, self)

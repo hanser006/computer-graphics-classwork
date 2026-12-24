@@ -185,5 +185,25 @@ class TestFont(unittest.TestCase):
         self.assertGreater(int((fb.px[:, :, 0] > 0).sum()), 50)
 
 
+class TestPolygonClamp(unittest.TestCase):
+    def test_huge_polygon_is_clamped_to_framebuffer(self):
+        """A polygon with far off-screen vertices must fill the screen quickly,
+        not stall the scan-line loop for millions of empty rows."""
+        import time
+        fb = Framebuffer(64, 48, (0, 0, 0))
+        t0 = time.perf_counter()
+        fb.polygon([(-10**6, -10**6), (10**6, -10**6), (10**6, 10**6), (-10**6, 10**6)], (255, 255, 255))
+        self.assertLess(time.perf_counter() - t0, 0.5)
+        self.assertTrue((fb.px[:, :, 0] == 255).all())
+        self.assertTrue((fb.px[:, :, 1] == 255).all())
+
+    def test_partially_offscreen_gradient_stays_consistent(self):
+        fb = Framebuffer(40, 40, (0, 0, 0))
+        fb.polygon([(0, -20), (40, -20), (40, 60), (0, 60)], (200, 0, 0), color2=(0, 0, 200))
+        # top rows are redder than bottom rows (gradient preserved after clamping)
+        self.assertGreater(int(fb.px[2, 20, 0]), int(fb.px[37, 20, 0]))
+        self.assertGreater(int(fb.px[37, 20, 2]), int(fb.px[2, 20, 2]))
+
+
 if __name__ == "__main__":
     unittest.main()

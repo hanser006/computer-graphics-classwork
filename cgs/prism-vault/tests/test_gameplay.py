@@ -16,10 +16,11 @@ if HERE not in sys.path:
 
 from prism import overlays as O
 from prism.game import (
-    CORE_LOCK_TIME, CORE_STEP, CORE_TARGET, Game, MIRROR_CHARS, RELAY_CLOSE_TIME, reflect_dir,
+    CORE_LOCK_TIME, CORE_STEP, CORE_TARGET, Game, MIRROR_CHARS, PILLAR_CLOSE_TIME,
+    RELAY_CLOSE_TIME, reflect_dir,
 )
 from prism.raster import Framebuffer
-from prism.room import CORE_XY, CORE_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer
+from prism.room import CORE_XY, CORE_Z, PILLAR_XY, PILLAR_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer
 
 
 class GameplayTest(unittest.TestCase):
@@ -52,6 +53,8 @@ class GameplayTest(unittest.TestCase):
             return P.project(*CORE_XY, CORE_Z)
         if name == "relay":
             return P.project(*RELAY_XY, RELAY_Z)
+        if name == "pillar":
+            return P.project(*PILLAR_XY, PILLAR_Z)
         if name == "portal":
             return P.project(0.0, PORTAL_Y, PORTAL_Z)
         raise KeyError(name)
@@ -75,6 +78,16 @@ class GameplayTest(unittest.TestCase):
                 self.press(key)
         self.assertTrue(self.game.seals["relay"])
 
+    def solve_pillar(self):
+        self.click(*self.world_point("pillar"))
+        self.assertEqual(self.game.state, "pillar")
+        n = len(O.T.PILLAR_COLORS)
+        for i, key in enumerate((glfw.KEY_1, glfw.KEY_2, glfw.KEY_3)):
+            cur = self.game.pillar["rings"][i]
+            for _ in range((O.PILLAR_TARGET[i] - cur) % n):
+                self.press(key)
+        self.assertTrue(self.game.seals["pillar"])
+
     # ---------------------------------------------------------------- tests
     def test_full_escape_run_by_mouse_and_keys(self):
         g = self.game
@@ -97,7 +110,7 @@ class GameplayTest(unittest.TestCase):
         # Clicking the sealed portal before any seal only shows a toast
         self.click(*self.world_point("portal"))
         self.assertEqual(g.state, "playing")
-        self.assertIn("0/2", g.toast)
+        self.assertIn("0/3", g.toast)
         # --- Seal II first: light relay
         self.solve_relay()
         self.assertEqual(g.relay["trace"]["status"], "solved")
@@ -116,10 +129,20 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "core")
         self.advance(CORE_LOCK_TIME * 0.6)
         self.assertEqual(g.state, "playing")
-        self.assertIn("双封印完成", g.toast)
+        self.assertIn("封印一完成", g.toast)
         self.assertEqual(g.stats["core_steps"], 9)
+        self.assertEqual(g.portal_open, 0.0)          # still two of three seals
 
-        # --- Portal stabilises (ramps during the core lock) and then opens
+        # --- Seal III: prism pillar, the last seal wakes the portal
+        self.solve_pillar()
+        self.advance(PILLAR_CLOSE_TIME * 0.5)
+        self.assertEqual(g.state, "pillar")
+        self.advance(PILLAR_CLOSE_TIME * 0.6)
+        self.assertEqual(g.state, "playing")
+        self.assertIn("三封印完成", g.toast)
+        self.assertEqual(g.stats["ring_spins"], 7)
+
+        # --- Portal stabilises (ramps during the pillar lock) and then opens
         self.assertGreater(g.portal_open, 0.4)
         self.assertLess(g.portal_open, 1.0)
         self.click(*self.world_point("portal"))
@@ -142,8 +165,9 @@ class GameplayTest(unittest.TestCase):
         # --- Victory screen buttons
         self.click(*O.WIN_AGAIN[:2])
         self.assertEqual(g.state, "playing")
-        self.assertFalse(g.seals["core"] or g.seals["relay"])
+        self.assertFalse(g.seals["core"] or g.seals["relay"] or g.seals["pillar"])
         self.assertEqual(g.relay["mirrors"], ["\\", "\\", "/"])
+        self.assertEqual(g.pillar["rings"], [1, 3, 0])
         self.assertEqual((g.core["yaw"], g.core["pitch"], g.core["roll"]), (0.0, 0.0, 0.0))
         self.assertGreater(g.ui_epoch, 0)
 
@@ -281,8 +305,9 @@ class GameplayTest(unittest.TestCase):
         self.assertTrue(g.hint)
         self.press(glfw.KEY_R)
         self.assertTrue(g.hint)                       # HUD toggles survive a restart
-        self.assertFalse(g.seals["core"] or g.seals["relay"])
+        self.assertFalse(g.seals["core"] or g.seals["relay"] or g.seals["pillar"])
         self.assertEqual(g.core["yaw"], 0.0)
+        self.assertEqual(g.pillar["rings"], [1, 3, 0])
 
     def test_key_release_is_ignored(self):
         g = self.game
@@ -327,11 +352,41 @@ class GameplayTest(unittest.TestCase):
         self.click(962, 745)
         self.assertEqual(g.state, "playing")
 
+    def test_story_next_works_right_after_screen_switch(self):
+        g = self.game
+        self.click(*O.start_btn_center())
+        self.assertEqual(g.state, "intro")
+        self.advance(0.12)                            # typewriter is mid-page
+        g.on_screen_switch()                          # resolution / fullscreen change
+        self.assertTrue(g.story_reveal)
+        self.click(1120, 745)                         # single click on "继续"
+        self.assertEqual(g.story_page, 1)
+
+    def test_mashing_space_on_start_reaches_room_without_errors(self):
+        """Hammering space on the title screen must never throw or wedge the UI.
+
+        Regression: rapid space presses walk start -> every prologue page ->
+        the room; each intermediate frame has to render cleanly.
+        """
+        g = self.game
+        self.assertEqual(g.state, "start")
+        for _ in range(15):
+            self.press(glfw.KEY_SPACE)
+            g.update(0.016)
+            g.render(self.fb)
+        self.assertEqual(g.state, "playing")
+        # pressing space in the room is a no-op, not an error
+        self.press(glfw.KEY_SPACE)
+        g.update(0.016)
+        g.render(self.fb)
+        self.assertEqual(g.state, "playing")
+
     def test_ending_can_be_skipped_to_won(self):
         g = self.game
         g.reset_round("playing")
         g.seals["core"] = True
         g.seals["relay"] = True
+        g.seals["pillar"] = True
         g.portal_open = 1.0
         self.click(*self.world_point("portal"))
         self.assertEqual(g.state, "ending")
@@ -392,6 +447,106 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "settings")
         self.press(glfw.KEY_ESCAPE)
         self.assertEqual(g.state, "start")
+
+    def test_settings_resolution_requests_are_queued_for_frame_boundary(self):
+        """Display mode switches go through request_* (frame boundary) rather
+        than mutating the Win32 window inside the mouse callback; mock displays
+        without request_* still fall back to direct calls."""
+        class FakeDisplay:
+            def __init__(self, with_request=True):
+                self.calls = []
+                if with_request:
+                    self.request_resolution = self._req_res
+                    self.request_toggle_fullscreen = self._req_fs
+
+            def _req_res(self, w, h):
+                self.calls.append(("req_res", w, h))
+
+            def _req_fs(self):
+                self.calls.append(("req_fs",))
+
+            def set_resolution(self, w, h):
+                self.calls.append(("direct_res", w, h))
+
+            def toggle_fullscreen(self):
+                self.calls.append(("direct_fs",))
+
+        for with_request, expected in ((True, [("req_res", *O.res_presets()[1]), ("req_fs",)]),
+                                       (False, [("direct_res", *O.res_presets()[1]), ("direct_fs",)])):
+            g = Game(self.room, display=FakeDisplay(with_request))
+            g.reset_round("playing")
+            g._open_settings()
+            rx, ry, rw, rh = O.RES_BUTTONS[1]
+            g.on_mouse_down(rx + rw / 2, ry + rh / 2, 0)
+            fx, fy, fw, fh = O.SETTINGS_FS_BTN
+            g.on_mouse_down(fx + fw / 2, fy + fh / 2, 0)
+            self.assertEqual(g.display.calls, expected)
+
+    def test_glview_queues_display_changes_until_applied(self):
+        from prism.glview import GLView, preset_resolutions
+        presets = preset_resolutions()
+        v = GLView.__new__(GLView)
+        v._win_size = presets[1]
+        v._preset_idx = 1
+        v._fullscreen = False
+        v._pending_res = None
+        v._pending_fs = False
+        applied = []
+
+        def set_res(w, h):
+            applied.append(("res", w, h))
+            v._win_size = (w, h)
+
+        def toggle_fs():
+            applied.append(("fs",))
+            v._fullscreen = not v._fullscreen
+
+        v.set_resolution = set_res
+        v.toggle_fullscreen = toggle_fs
+        v.request_cycle_resolution()
+        v.request_cycle_resolution()              # two F2 presses in one frame
+        self.assertEqual(applied, [])              # still only queued
+        v._apply_pending()
+        self.assertEqual(applied, [("res", *presets[(1 + 2) % len(presets)])])
+        v.request_toggle_fullscreen()
+        v._apply_pending()
+        self.assertEqual(applied[-1], ("fs",))
+        self.assertTrue(v._fullscreen)
+
+    def test_pillar_needs_all_three_rings(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("pillar"))
+        self.assertEqual(g.state, "pillar")
+        # initial rings (1,3,0) -> target (0,1,2): spin rings 0 and 1 only
+        for _ in range(3):
+            self.press(glfw.KEY_1)                    # ring0: 1 -> 0
+        for _ in range(2):
+            self.press(glfw.KEY_2)                    # ring1: 3 -> 1
+        self.assertFalse(g.seals["pillar"])           # ring2 still 0
+        self.press(glfw.KEY_3)
+        self.assertFalse(g.seals["pillar"])
+        self.press(glfw.KEY_3)                        # ring2: 0 -> 2
+        self.assertTrue(g.seals["pillar"])
+        # once solved, further input is ignored
+        self.press(glfw.KEY_1)
+        self.assertEqual(g.pillar["rings"], [0, 1, 2])
+        self.assertEqual(g.stats["ring_spins"], 7)
+
+    def test_pillar_mouse_click_and_back(self):
+        g = self.game
+        g.reset_round("playing")
+        self.click(*self.world_point("pillar"))
+        self.assertEqual(g.state, "pillar")
+        x, y, w, h = O.PILLAR_RINGS[1]
+        self.click(x + w // 2, y + h // 2)
+        self.assertEqual(g.pillar["rings"], [1, 0, 0])
+        self.press(glfw.KEY_ESCAPE)
+        self.assertEqual(g.state, "playing")
+        self.assertFalse(g.seals["pillar"])
+        self.click(*self.world_point("pillar"))
+        self.click(O.PILLAR_BACK[0] + 4, O.PILLAR_BACK[1] + 4)
+        self.assertEqual(g.state, "playing")
 
     # ---------------------------------------------------------------- puzzle maths
     def test_relay_solvability_enumeration(self):
@@ -496,7 +651,14 @@ class GameplayTest(unittest.TestCase):
         shot("relay_solved")
         self.advance(RELAY_CLOSE_TIME + 0.1)
         shot("playing_relay_done")
+        self.click(*self.world_point("pillar"))
+        shot("pillar_cold")
+        shot("pillar_warm")
+        self.press(glfw.KEY_1)
+        shot("pillar_spin")
+        self.press(glfw.KEY_ESCAPE)
         g.seals["core"] = True
+        g.seals["pillar"] = True
         self.advance(2.0)
         shot("portal_open")
         self.click(*self.world_point("portal"))

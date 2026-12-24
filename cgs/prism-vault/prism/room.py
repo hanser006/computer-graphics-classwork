@@ -31,10 +31,12 @@ ORIGIN = (680.0, 300.0)
 PORTAL_Y, PORTAL_Z, PORTAL_R = 4.6, 3.25, 2.05
 CORE_XY, CORE_Z = (10.2, 3.6), 3.65
 RELAY_XY, RELAY_Z = (1.9, 7.5), 2.25
+PILLAR_XY, PILLAR_Z = (4.2, 3.0), 2.4   # centre of the prism pillar shaft
 WINDOW = (6.25, 9.35, 2.95, 5.65)  # x0, x1, z0, z1 on the right wall
 
 CONDUIT_CORE = [(9.55, 4.2, 0.05), (7.35, 5.0, 0.05), (5.6, 5.15, 0.05), (2.2, 4.9, 0.05), (0.36, 4.28, 0.05), (0.02, 4.28, 0.55)]
 CONDUIT_RELAY = [(2.38, 7.2, 0.05), (3.5, 6.3, 0.05), (5.0, 5.72, 0.05), (2.42, 5.48, 0.05), (0.46, 4.92, 0.05), (0.02, 4.92, 0.55)]
+CONDUIT_PILLAR = [(3.9, 3.4, 0.05), (3.2, 4.1, 0.05), (2.6, 4.9, 0.05), (1.2, 4.62, 0.05), (0.32, 4.6, 0.05), (0.02, 4.6, 0.55)]
 
 
 class RoomRenderer:
@@ -232,7 +234,7 @@ class RoomRenderer:
             fb.polygon(pts, (88, 42, 68), alpha=0.26)
 
         # conduit grooves
-        for path in (CONDUIT_CORE, CONDUIT_RELAY):
+        for path in (CONDUIT_CORE, CONDUIT_RELAY, CONDUIT_PILLAR):
             sp = [P.project3(p) for p in path]
             fb.polyline(sp, (112, 56, 78), width=8, alpha=0.55, caps=True)
             fb.polyline(sp, (74, 38, 68), width=3, alpha=0.8, caps=True)
@@ -455,7 +457,7 @@ class RoomRenderer:
         for r_px, w in ((66, 2), (52, 1), (22, 1)):
             self.floor_ring(fb, cx, cy, r_px, mid, width=w, z=0.04)
         # conduits
-        for path in (CONDUIT_CORE, CONDUIT_RELAY):
+        for path in (CONDUIT_CORE, CONDUIT_RELAY, CONDUIT_PILLAR):
             sp = [P.project3(p) for p in path]
             fb.polyline(sp, dim, 2, alpha=0.9, caps=False)
             for x, y in (sp[1], sp[2], sp[3]):
@@ -521,7 +523,8 @@ class RoomRenderer:
     # ------------------------------------------------------------------ dynamic passes
     def _draw_conduits(self, fb: Framebuffer, game, wire: bool, t: float) -> None:
         P = self.P
-        for key, path, phase in (("core", CONDUIT_CORE, 0.0), ("relay", CONDUIT_RELAY, 0.37)):
+        for key, path, phase in (("core", CONDUIT_CORE, 0.0), ("relay", CONDUIT_RELAY, 0.37),
+                                 ("pillar", CONDUIT_PILLAR, 0.71)):
             if not game.seals.get(key):
                 continue
             sp = [P.project3(p) for p in path]
@@ -739,6 +742,52 @@ class RoomRenderer:
         if hover:
             fb.circle(cx, cy, 31 + 3 * pulse, T.AMBER, 2)
 
+    def _draw_pillar(self, fb: Framebuffer, game, wire: bool, t: float) -> None:
+        """Three glowing rune bands on the central prism pillar (third seal).
+
+        Each band is drawn as the FRONT half of the projected ellipse only:
+        the back half is hidden behind the pillar shaft, so the rings read as
+        wrapping around the column instead of floating in front of it.
+        """
+        P = self.P
+        solved = bool(game.seals.get("pillar"))
+        hover = (game.hover == "pillar" and game.state == "playing")
+        pulse = 0.5 + 0.5 * math.sin(t * 2.8)
+        cwx, cwy = PILLAR_XY
+        # iso-projected horizontal circles: rx = r*sqrt2*cos30*SCALE, ry = r*sqrt2*0.5*SCALE
+        rx, ry = 0.62 * 1.4142 * math.cos(math.radians(30.0)) * SCALE, 0.62 * 1.4142 * 0.5 * SCALE
+        steps = 18
+        for i, z in enumerate((1.5, 2.3, 3.1)):
+            ci = game.pillar["rings"][i]
+            col = T.PILLAR_COLORS[ci]
+            aligned = (ci == T.PILLAR_TARGET[i]) or solved
+            flash = float(game.pillar["flash"][i])
+            cx, cy = P.project(cwx, cwy, z)
+            # front arc: phi in [0, pi] maps to the lower (camera-facing) half
+            arc = [(cx + rx * math.cos(math.pi * k / steps),
+                    cy + ry * math.sin(math.pi * k / steps)) for k in range(steps + 1)]
+            if wire:
+                fb.polyline(arc, T.CYAN if solved else T.CYAN_DIM, 2, caps=False)
+                continue
+            if aligned:
+                fb.glow(cx, cy + ry * 0.5, 40, col, 0.24 + 0.06 * pulse, 3)
+            fb.polyline(arc, T.INK, 11, caps=True)
+            fb.polyline(arc, col, 7, caps=True)
+            # thin highlight along the top edge of the band
+            fb.polyline([(px, py - 3) for px, py in arc], tuple(min(255, v + 40) for v in col), 2, caps=False)
+            if flash > 0:
+                fb.ellipse(cx, cy, rx + (1.0 - flash) * 14, ry + (1.0 - flash) * 6, col, 2, alpha=flash)
+            # front rune stud
+            fx, fy = cx + rx * 0.72, cy + ry * 0.62
+            fb.fill_circle(fx, fy, 5, col)
+            fb.circle(fx, fy, 5, T.INK, 2)
+        if hover:
+            cx, cy = P.project(cwx, cwy, 2.3)
+            arc = [(cx + (rx + 12) * math.cos(math.pi * k / steps),
+                    cy + (ry + 6) * math.sin(math.pi * k / steps)) for k in range(steps + 1)]
+            fb.polyline(arc, T.AMBER, 2, caps=True)
+            fb.glow(cx, cy + ry * 0.5, 74, T.AMBER, 0.10, 2)
+
     # ------------------------------------------------------------------ ambient life
     def _draw_ambient(self, fb: Framebuffer, game, wire: bool, t: float) -> None:
         if wire:
@@ -768,6 +817,8 @@ class RoomRenderer:
             fb.glow(px_, py_, 86, T.CYAN, 0.22 * open_t, 4)
         cx_, cy_ = self.floor(CORE_XY[0], CORE_XY[1], 0.05)
         fb.glow(cx_, cy_, 66, T.CYAN, 0.20 if game.seals.get("core") else 0.10, 3)
+        kx_, ky_ = self.floor(PILLAR_XY[0], PILLAR_XY[1], 0.05)
+        fb.glow(kx_, ky_, 70, T.CYAN, 0.16 if game.seals.get("pillar") else 0.06, 3)
 
     # ------------------------------------------------------------------ hover labels / hints
     def _hover_label(self, fb: Framebuffer, game, wire: bool) -> None:
@@ -787,9 +838,15 @@ class RoomRenderer:
             sub = "已接通 · 点击查看" if game.seals["relay"] else "引导光束 · 点击进入"
             ax, ay = relay_c[0], relay_c[1] + 100
             border = T.GREEN if game.seals["relay"] else T.AMBER
+        elif game.hover == "pillar":
+            title = "棱镜柱"
+            sub = "已校准 · 点击查看" if game.seals["pillar"] else "校准符文 · 点击进入"
+            pillar_c = P.project(PILLAR_XY[0], PILLAR_XY[1], PILLAR_Z)
+            ax, ay = pillar_c[0], pillar_c[1] - 96
+            border = T.GREEN if game.seals["pillar"] else T.CYAN
         else:
             title = "以太传送门"
-            done = int(game.seals["core"]) + int(game.seals["relay"])
+            done = int(game.seals["core"]) + int(game.seals["relay"]) + int(game.seals["pillar"])
             if game.portal_open >= 0.95:
                 sub = "已苏醒 · 点击逃离"
                 border = T.CYAN_BRIGHT
@@ -797,7 +854,7 @@ class RoomRenderer:
                 sub = "正在稳定……"
                 border = T.AMBER
             else:
-                sub = f"已封闭 · 封印 {done}/2"
+                sub = f"已封闭 · 封印 {done}/3"
                 border = T.AMBER
             ax, ay = portal_c[0] - 165, portal_c[1] + 122
         tw = max(text_width(title, 2), text_width(sub, 2))
@@ -831,10 +888,12 @@ class RoomRenderer:
         portal_c = P.project(0, PORTAL_Y, PORTAL_Z)
         core_c = P.project(CORE_XY[0], CORE_XY[1], CORE_Z)
         relay_c = P.project(RELAY_XY[0], RELAY_XY[1], RELAY_Z)
+        pillar_c = P.project(PILLAR_XY[0], PILLAR_XY[1], PILLAR_Z)
         self._callout(fb, core_c[0] + 78, core_c[1] - 66, "1", "校准核心", bool(game.seals["core"]))
         self._callout(fb, relay_c[0] + 48, relay_c[1] - 76, "2", "引导光束", bool(game.seals["relay"]))
-        gate_done = bool(game.seals["core"] and game.seals["relay"])
-        self._callout(fb, portal_c[0] - 70, portal_c[1] - 132, "3", "逃离密室", gate_done)
+        self._callout(fb, pillar_c[0] - 60, pillar_c[1] - 130, "3", "校准棱镜", bool(game.seals["pillar"]))
+        gate_done = bool(game.seals["core"] and game.seals["relay"] and game.seals["pillar"])
+        self._callout(fb, portal_c[0] - 70, portal_c[1] - 132, "4", "逃离密室", gate_done)
 
     # ------------------------------------------------------------------ public
     def render(self, fb: Framebuffer, game) -> None:
@@ -845,6 +904,7 @@ class RoomRenderer:
         self._draw_portal(fb, game, wire, t)
         self._draw_crystal(fb, game, wire, t)
         self._draw_relay_orb(fb, game, wire, t)
+        self._draw_pillar(fb, game, wire, t)
         self._draw_ambient(fb, game, wire, t)
         self._draw_hints(fb, game)
         self._hover_label(fb, game, wire)

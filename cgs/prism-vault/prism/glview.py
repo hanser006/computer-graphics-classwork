@@ -101,6 +101,11 @@ class GLView:
         self._preset_idx = presets.index(self._win_size) if self._win_size in presets else 0
         self._fullscreen = False
         self._saved_window = None
+        # Display mode changes requested from input callbacks (F2/F11, settings
+        # buttons) are queued here and executed at the frame boundary instead of
+        # re-entering Win32 window creation in the middle of poll_events().
+        self._pending_res: tuple[int, int] | None = None
+        self._pending_fs = False
         self._scale = self._win_size[0] / self.fb_w
         self._glfw_error = ""
         from .raster import Framebuffer
@@ -258,6 +263,34 @@ class GLView:
         w, h = presets[(self._preset_idx + 1) % len(presets)]
         self.set_resolution(w, h)
 
+    # -- queued display changes (safe from input callbacks) -----------------
+    def request_resolution(self, w: int, h: int) -> None:
+        """Queue a preset resolution switch for the next frame boundary."""
+        self._pending_res = (int(w), int(h))
+
+    def request_cycle_resolution(self) -> None:
+        """Queue 'next preset' (coalesces multiple presses in one frame)."""
+        presets = preset_resolutions()
+        base = self._pending_res if self._pending_res is not None else self._win_size
+        idx = presets.index(base) if base in presets else self._preset_idx
+        self._pending_res = presets[(idx + 1) % len(presets)]
+
+    def request_toggle_fullscreen(self) -> None:
+        """Queue a fullscreen toggle for the next frame boundary."""
+        self._pending_fs = not self._pending_fs
+
+    def _apply_pending(self) -> None:
+        """Apply queued display changes outside any GLFW callback."""
+        pending_res, self._pending_res = self._pending_res, None
+        pending_fs, self._pending_fs = self._pending_fs, False
+        if pending_res is not None:
+            if pending_res not in preset_resolutions():
+                raise ValueError(f"Unsupported resolution {pending_res}")
+            if self._fullscreen or pending_res != self._win_size:
+                self.set_resolution(*pending_res)
+        if pending_fs:
+            self.toggle_fullscreen()
+
     def toggle_fullscreen(self) -> None:
         """Toggle borderless fullscreen; render scale matches the monitor."""
         monitor = glfw.get_primary_monitor()
@@ -337,10 +370,10 @@ class GLView:
         def on_key(_win, key, _scancode, action, mods):
             if action == glfw.PRESS and not mods:
                 if key == glfw.KEY_F2:
-                    self.cycle_resolution()
+                    self.request_cycle_resolution()
                     return
                 if key == glfw.KEY_F11:
-                    self.toggle_fullscreen()
+                    self.request_toggle_fullscreen()
                     return
             game.on_key(key, action, mods)
 
@@ -411,24 +444,63 @@ class GLView:
     def run(self, game, fb) -> None:
         self.bind_input(game, fb)
         last = time.perf_counter()
+        last_err_t = -1.0
+
+        def report_error(now: float) -> None:
+            """Print a frame error at most twice a second.
+
+            A persistent render error used to flood the console every frame,
+            which made the window look frozen ("not responding") and buried the
+            first traceback.  Rate-limiting keeps the original error readable.
+            """
+            nonlocal last_err_t
+            if last_err_t >= 0.0 and now - last_err_t < 0.5:
+                return
+            last_err_t = now
+            import sys, traceback
+            traceback.print_exc(file=sys.stderr)
+            sys.stderr.flush()
+
+        def recover() -> None:
+            # Drop cached layers so the next frame rebuilds cleanly, and leave
+            # blueprint mode if that is where the failure came from.
+            game.ui_cache = None
+            game.ui_key = None
+            game.ui_epoch += 1
+            if game.mode == "blueprint":
+                game.mode = "halftone"
+
         while not glfw.window_should_close(self.win) and not game.should_quit:
-            glfw.poll_events()
+            try:
+                glfw.poll_events()
+            except Exception:
+                report_error(time.perf_counter())
+            # Apply queued resolution / fullscreen switches at the frame
+            # boundary — never inside a GLFW callback — then rebuild cleanly.
+            try:
+                self._apply_pending()
+            except Exception:
+                report_error(time.perf_counter())
             now = time.perf_counter()
             dt = now - last
             last = now
             fb = self.fb
             try:
                 game.update(dt)
+            except Exception:
+                report_error(now)
+            try:
                 game.render(fb)
                 self.present(fb)
             except Exception:
-                import sys, traceback
-                traceback.print_exc(file=sys.stderr)
-                sys.stderr.flush()
-                # Keep the window alive on a single bad frame instead of dying.
-                # Reset the mode to a known-good state so repeated crashes stop.
-                if game.mode == "blueprint":
-                    game.mode = "halftone"
+                report_error(now)
+                recover()
+                # Keep presenting so the window stays alive instead of freezing
+                # on its last frame after a single bad frame.
+                try:
+                    self.present(fb)
+                except Exception:
+                    pass
         self.close()
 
     def close(self) -> None:
