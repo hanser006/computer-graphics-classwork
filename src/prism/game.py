@@ -1,4 +1,4 @@
-"""Game state machine, puzzle rules and input handling for PRISM VAULT."""
+"""Game state machine, puzzle rules and input handling for UNFADED LIGHTCONE."""
 from __future__ import annotations
 
 import math
@@ -184,8 +184,8 @@ class Game:
         self.hover_button = None
         self.hover_mirror = None
         rng = self.confetti_rng
-        colors = [T.CYAN, T.CYAN_BRIGHT, T.AMBER, T.GREEN, T.CREAM, T.CORAL_LIGHT]
-        # lanes keep confetti in the margins around the victory panel
+        colors = [T.CYAN, T.CYAN_BRIGHT, T.AMBER, T.AMBER_BRIGHT, T.CREAM_LIGHT, T.CORAL_LIGHT]
+        # lanes keep stardust in the margins around the victory panel
         lanes = [(8, 170, 0, 796), (1110, 1272, 0, 796), (200, 1080, 4, 94), (200, 1080, 704, 796)]
         self.confetti = []
         for _ in range(96):
@@ -196,6 +196,7 @@ class Game:
                 "rot": rng.uniform(0, 360), "vr": rng.uniform(-170, 170),
                 "size": rng.uniform(4, 8.5), "color": rng.choice(colors),
                 "shape": rng.randrange(3), "lane": (x0, x1, y0, y1),
+                "tw": rng.uniform(0.0, 6.283),
             })
         self.ui_epoch += 1
         self.ui_cache = None
@@ -319,7 +320,7 @@ class Game:
 
     def _notify_seal(self, text: str) -> None:
         if self._seals_done() >= 3:
-            self.notify("三封印完成 // 传送门已苏醒", 3.6)
+            self.notify("三项校准完成 // 跃迁车门已开启", 3.6)
         else:
             self.notify(text, 3.2)
 
@@ -332,7 +333,7 @@ class Game:
         self.ui_cache = None
         self._update_hover()
         if just:
-            self._notify_seal("封印一完成 // 核心已同步")
+            self._notify_seal("校准一完成 // 跃迁引擎已就绪")
 
     def _open_relay(self) -> None:
         self.state = "relay"
@@ -355,7 +356,7 @@ class Game:
         self.ui_cache = None
         self._update_hover()
         if just:
-            self._notify_seal("封印二完成 // 光路已接通")
+            self._notify_seal("校准二完成 // 星轨信标已全亮")
 
     def _open_pillar(self) -> None:
         self.state = "pillar"
@@ -376,7 +377,7 @@ class Game:
         self.ui_cache = None
         self._update_hover()
         if just:
-            self._notify_seal("封印三完成 // 棱镜柱已校准")
+            self._notify_seal("校准三完成 // 星海滤镜已归位")
 
     def _open_help(self) -> None:
         if self.state == "help":
@@ -417,10 +418,10 @@ class Game:
             self._enter_ending()
             return
         if self.seals["core"] and self.seals["relay"] and self.seals["pillar"]:
-            self.notify("传送门仍在稳定中……", 2.0)
+            self.notify("跃迁车门正在充能……", 2.0)
         else:
             done = self._seals_done()
-            self.notify(f"传送门封闭 // 已完成 {done}/3 道封印", 2.4)
+            self.notify(f"跃迁车门未解锁 // 已完成 {done}/3 项校准", 2.4)
 
     # ------------------------------------------------------------------ update
     def update(self, dt: float) -> None:

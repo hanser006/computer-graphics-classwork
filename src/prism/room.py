@@ -252,10 +252,10 @@ class RoomRenderer:
             fb.fill_circle(sx, sy, 6, T.CYAN_DIM)
             fb.circle(sx, sy, 6, T.INK, 2)
 
-        # light pools on the floor: warm spill from the window, cool halo before the portal
+        # light pools on the floor: cool starlight spill from the window, cyan halo before the portal
         spill = [self.floor(5.1, 2.55, 0.013), self.floor(8.5, 3.55, 0.013),
                  self.floor(8.1, 4.9, 0.013), self.floor(4.7, 3.9, 0.013)]
-        fb.polygon(spill, T.CREAM_LIGHT, alpha=0.085)
+        fb.polygon(spill, (176, 214, 255), alpha=0.075)
         pool = [self.floor(1.75 + 1.55 * math.cos(math.radians(a)), 4.6 + 1.35 * math.sin(math.radians(a)), 0.013)
                 for a in range(0, 360, 20)]
         fb.polygon(pool, (70, 190, 208), alpha=0.11)
@@ -280,6 +280,21 @@ class RoomRenderer:
             for x, y in (sp[1], sp[2], sp[3]):
                 fb.fill_circle(x, y, 7, (88, 44, 72))
                 fb.fill_circle(x, y, 3, (58, 32, 62))
+
+        # red-gold aisle runner from the jump gate to the central sigil (floor-space anchors)
+        rx0, rx1, ry0, ry1 = 0.10, 2.30, 4.18, 5.02
+        runner = [self.floor(rx0, ry0, 0.030), self.floor(rx1, ry0, 0.030),
+                  self.floor(rx1, ry1, 0.030), self.floor(rx0, ry1, 0.030)]
+        fb.polygon(runner, (98, 42, 48), alpha=0.94)
+        inner = [self.floor(rx0 + 0.06, ry0 + 0.11, 0.031), self.floor(rx1 - 0.06, ry0 + 0.11, 0.031),
+                 self.floor(rx1 - 0.06, ry1 - 0.11, 0.031), self.floor(rx0 + 0.06, ry1 - 0.11, 0.031)]
+        fb.polygon(inner, (128, 54, 56), alpha=0.55)
+        for y_edge in (ry0 + 0.035, ry1 - 0.035):
+            a, b = self.floor(rx0, y_edge, 0.033), self.floor(rx1, y_edge, 0.033)
+            fb.line(a[0], a[1], b[0], b[1], T.AMBER, 2, alpha=0.92, caps=False)
+        for xk in (0.30, 0.46):          # platform safety lines before the gate
+            a, b = self.floor(xk, ry0 + 0.06, 0.034), self.floor(xk, ry1 - 0.06, 0.034)
+            fb.line(a[0], a[1], b[0], b[1], T.AMBER, 2, alpha=0.78, caps=False)
 
         # ---------------- walls ----------------
         left_wall = [P.project(0, 0, 0), P.project(0, ROOM_D, 0), P.project(0, ROOM_D, ROOM_H), P.project(0, 0, ROOM_H)]
@@ -331,12 +346,12 @@ class RoomRenderer:
             b = (wall_pts[1][0] + (wall_pts[2][0] - wall_pts[1][0]) * 0.18, wall_pts[1][1] + (wall_pts[2][1] - wall_pts[1][1]) * 0.18)
             fb.line(a[0], a[1], b[0], b[1], col, 2, alpha=0.5, caps=False)
 
-        # warm light shaft from the right-wall window, clipped to the room silhouette
+        # cool starlight shaft from the right-wall window, clipped to the room silhouette
         x0, x1, z0, z1 = WINDOW
         shaft = self.shaft
-        fb.polygon(shaft, T.CREAM_LIGHT, alpha=0.085)
-        fb.line(shaft[0][0], shaft[0][1], shaft[3][0], shaft[3][1], T.CREAM_LIGHT, 1, alpha=0.20, caps=False)
-        fb.line(shaft[1][0], shaft[1][1], shaft[2][0], shaft[2][1], T.CREAM_LIGHT, 1, alpha=0.20, caps=False)
+        fb.polygon(shaft, (176, 214, 255), alpha=0.075)
+        fb.line(shaft[0][0], shaft[0][1], shaft[3][0], shaft[3][1], (196, 224, 255), 1, alpha=0.18, caps=False)
+        fb.line(shaft[1][0], shaft[1][1], shaft[2][0], shaft[2][1], (196, 224, 255), 1, alpha=0.18, caps=False)
 
         # baseboards + cornices
         lb = [P.project(0, 0, 0), P.project(0, ROOM_D, 0), P.project(0, ROOM_D, 0.34), P.project(0, 0, 0.34)]
@@ -360,29 +375,30 @@ class RoomRenderer:
         frame = [self.right(fx0, fz0), self.right(fx1, fz0), self.right(fx1, fz1), self.right(fx0, fz1)]
         fb.polygon(frame, T.PLUM_DARK); fb.polygon_outline(frame, T.INK, 3, closed=True, caps=False)
         inner = [self.right(x0, z0), self.right(x1, z0), self.right(x1, z1), self.right(x0, z1)]
-        # dusk sky: violet above, coral at the horizon, a low sun, stars and a sliver of sea
-        fb.polygon(inner, (46, 36, 96), color2=(244, 132, 112))
+        # star-sea window: deep indigo above, violet-blue below, drifting star trails
+        fb.polygon(inner, (12, 13, 46), color2=(58, 42, 112))
         rs = random.Random(7)
-        for _ in range(28):
-            sx, sy = self.right(x0 + (x1 - x0) * rs.uniform(0.02, 0.98), z0 + (z1 - z0) * rs.uniform(0.55, 0.97))
-            fb.fill_circle(sx, sy, 1 if rs.random() < 0.78 else 2, (255, 240, 214), rs.uniform(0.45, 0.95))
-        sun_x, sun_z = x0 + (x1 - x0) * 0.30, z0 + (z1 - z0) * 0.30
-        sx, sy = self.right(sun_x, sun_z)
-        fb.glow(sx, sy, 48, (255, 190, 120), 0.55, 4)
-        fb.fill_circle(sx, sy, 15, (255, 228, 176))
-        fb.fill_circle(sx, sy, 10, (255, 246, 222))
-        sea = [self.right(x0, z0), self.right(x1, z0), self.right(x1, sun_z), self.right(x0, sun_z)]
-        fb.polygon(sea, (96, 62, 118), color2=(38, 30, 78))
-        for k in range(5):
-            gz = sun_z + 0.04 + k * 0.085
-            wgl = 0.10 + k * 0.05
-            a_, b_ = self.right(sun_x - wgl, gz), self.right(sun_x + wgl, gz)
-            fb.line(a_[0], a_[1], b_[0], b_[1], (255, 206, 150), 2, alpha=0.42 - k * 0.05, caps=False)
-        for k in range(6):
-            wz = sun_z - 0.12 - k * 0.16
-            wx = x0 + (x1 - x0) * (0.16 + 0.13 * ((k * 37) % 6))
-            a_, b_ = self.right(wx, wz), self.right(wx + 0.42, wz)
-            fb.line(a_[0], a_[1], b_[0], b_[1], (198, 160, 200), 1, alpha=0.28, caps=False)
+        for _ in range(44):
+            sx, sy = self.right(x0 + (x1 - x0) * rs.uniform(0.02, 0.98), z0 + (z1 - z0) * rs.uniform(0.03, 0.97))
+            fb.fill_circle(sx, sy, 1 if rs.random() < 0.78 else 2, (255, 244, 224), rs.uniform(0.45, 0.95))
+        # curved star trails sweeping up-right across the glass (cyan / cream / pale blue)
+        for k, (col, base, rise, bend, alpha) in enumerate((
+                ((120, 232, 240), 0.30, 0.22, 0.26, 0.40),
+                ((255, 236, 200), 0.46, 0.24, 0.22, 0.34),
+                ((150, 200, 255), 0.16, 0.16, 0.24, 0.28))):
+            pts = []
+            for i in range(13):
+                u = i / 12.0
+                wx = x0 + (x1 - x0) * (0.03 + 0.94 * u)
+                wz = z0 + (z1 - z0) * (base + rise * u + bend * u * u + 0.03 * math.sin(u * 6.0 + k))
+                pts.append(self.right(wx, wz))
+            fb.polyline(pts, col, 2, alpha=alpha, caps=True)
+        # ringed planet near the upper-left corner of the window
+        px_, py_ = self.right(x0 + (x1 - x0) * 0.20, z0 + (z1 - z0) * 0.78)
+        fb.glow(px_, py_, 24, (120, 170, 240), 0.26, 3)
+        fb.fill_circle(px_, py_, 10, (86, 104, 190))
+        fb.fill_circle(px_ - 3, py_ - 3, 5, (156, 182, 238), 0.9)
+        fb.ellipse(px_, py_, 17, 5, (224, 220, 255), 2, alpha=0.55)
         fb.polygon_outline(inner, T.INK, 2, closed=True, caps=False)
         fb.polygon_outline([self.right(x0 + 0.05, z0 + 0.05), self.right(x1 - 0.05, z0 + 0.05),
                             self.right(x1 - 0.05, z1 - 0.05), self.right(x0 + 0.05, z1 - 0.05)],
@@ -501,6 +517,15 @@ class RoomRenderer:
             fb.polyline(sp, dim, 2, alpha=0.9, caps=False)
             for x, y in (sp[1], sp[2], sp[3]):
                 fb.circle(x, y, 5, dim, 1)
+
+        # aisle runner outline + platform safety lines
+        rx0, rx1, ry0, ry1 = 0.10, 2.30, 4.18, 5.02
+        runner = [self.floor(rx0, ry0, 0.030), self.floor(rx1, ry0, 0.030),
+                  self.floor(rx1, ry1, 0.030), self.floor(rx0, ry1, 0.030)]
+        fb.polygon_outline(runner, cream, 1, closed=True, caps=False)
+        for xk in (0.30, 0.46):
+            a, b = self.floor(xk, ry0 + 0.06, 0.032), self.floor(xk, ry1 - 0.06, 0.032)
+            fb.line(a[0], a[1], b[0], b[1], cream, 1, alpha=0.7, caps=False)
 
         # walls
         left_wall = [P.project(0, 0, 0), P.project(0, ROOM_D, 0), P.project(0, ROOM_D, ROOM_H), P.project(0, 0, ROOM_H)]
@@ -836,11 +861,20 @@ class RoomRenderer:
             lx, ly = ax, ay - 40
             k = 0.12 + 0.04 * math.sin(t * (6.3 + i * 0.7) + i * 1.7)
             fb.glow(lx, ly, 34, (255, 190, 110), k, 3)
-        # dust motes drifting through the window shaft
+        # stardust drifting up-right through the window shaft; once all three
+        # calibrations are done and the gate slides open, the stream speeds up
+        # and stretches into short streaks — the carriage has left the platform
         p0, p1, p2, p3 = self.shaft
-        for (u0, v0, ph, sz) in self._motes:
-            u = u0 + 0.05 * math.sin(t * 0.32 + ph)
-            v = (v0 - 0.014 * t * (0.6 + 0.4 * math.sin(ph))) % 1.0
+        launched = bool(game.seals.get("core") and game.seals.get("relay") and game.seals.get("pillar")) \
+            and float(game.portal_open) >= 0.95
+        speed = 2.5 if launched else 1.0
+        du_dx, du_dy = (p1[0] - p0[0]) * 0.040, (p1[1] - p0[1]) * 0.040
+        dv_dx, dv_dy = -(p3[0] - p0[0]) * 0.018, -(p3[1] - p0[1]) * 0.018
+        vnorm = math.hypot(du_dx + dv_dx, du_dy + dv_dy) or 1.0
+        ux, uy = (du_dx + dv_dx) / vnorm, (du_dy + dv_dy) / vnorm
+        for i, (u0, v0, ph, sz) in enumerate(self._motes):
+            u = (u0 + 0.040 * speed * t * (0.5 + 0.5 * math.sin(ph)) + 0.04 * math.sin(t * 0.32 + ph)) % 1.0
+            v = (v0 - 0.018 * speed * t * (0.6 + 0.4 * math.sin(ph))) % 1.0
             tx = p0[0] + (p1[0] - p0[0]) * u
             ty = p0[1] + (p1[1] - p0[1]) * u
             bx_ = p3[0] + (p2[0] - p3[0]) * u
@@ -848,7 +882,19 @@ class RoomRenderer:
             mx = tx + (bx_ - tx) * v
             my = ty + (by_ - ty) * v
             a = 0.28 + 0.45 * (0.5 + 0.5 * math.sin(t * 1.1 + ph * 2.0))
-            fb.fill_circle(mx, my, sz, T.CREAM_LIGHT, a)
+            if launched:
+                # 9..18 px streak (logical 1280-wide canvas, scales with framebuffer)
+                slen = 9.0 + 9.0 * (0.5 + 0.5 * math.sin(ph * 1.7))
+                col = lerp_color((150, 232, 245), T.CREAM_LIGHT, 0.5 + 0.5 * math.sin(ph + i * 1.3))
+                a_streak = min(1.0, a * 1.35)
+                for seg in range(4):
+                    f0, f1 = seg / 4.0, (seg + 1) / 4.0
+                    fb.line(mx - ux * slen * f0, my - uy * slen * f0,
+                            mx - ux * slen * f1, my - uy * slen * f1,
+                            col, 2, alpha=a_streak * (1.0 - 0.24 * seg), caps=False)
+            else:
+                col = T.CREAM_LIGHT if i % 3 else (150, 230, 245)
+                fb.fill_circle(mx, my, sz, col, a)
         # floor spill under the portal / crystal
         open_t = float(game.portal_open)
         if open_t > 0.01:
@@ -868,32 +914,32 @@ class RoomRenderer:
         core_c = P.project(CORE_XY[0], CORE_XY[1], CORE_Z)
         relay_c = P.project(RELAY_XY[0], RELAY_XY[1], RELAY_Z)
         if game.hover == "core":
-            title = "以太核心"
-            sub = "已同步 · 点击查看" if game.seals["core"] else "校准核心 · 点击进入"
+            title = "跃迁引擎"
+            sub = "已对齐 · 点击查看" if game.seals["core"] else "“引擎还在低频嗡鸣，像在等一个出发的口令”"
             ax, ay = core_c[0], core_c[1] + 106
             border = T.GREEN if game.seals["core"] else T.CYAN
         elif game.hover == "relay":
-            title = "光路中继"
-            sub = "已接通 · 点击查看" if game.seals["relay"] else "引导光束 · 点击进入"
+            title = "星轨信标"
+            sub = "已全亮 · 点击查看" if game.seals["relay"] else "“星轨光束偏了半寸，黄铜镜沿被擦得很亮”"
             ax, ay = relay_c[0], relay_c[1] + 100
             border = T.GREEN if game.seals["relay"] else T.AMBER
         elif game.hover == "pillar":
-            title = "棱镜柱"
-            sub = "已校准 · 点击查看" if game.seals["pillar"] else "校准符文 · 点击进入"
+            title = "星海滤镜"
+            sub = "已归位 · 点击查看" if game.seals["pillar"] else "“色环乱了，墙上的旧航标旗还记着顺序”"
             pillar_c = P.project(PILLAR_XY[0], PILLAR_XY[1], PILLAR_Z)
             ax, ay = pillar_c[0], pillar_c[1] - 96
             border = T.GREEN if game.seals["pillar"] else T.CYAN
         else:
-            title = "以太传送门"
+            title = "跃迁车门"
             done = int(game.seals["core"]) + int(game.seals["relay"]) + int(game.seals["pillar"])
             if game.portal_open >= 0.95:
-                sub = "已苏醒 · 点击逃离"
+                sub = "已开启 · 点击启程"
                 border = T.CYAN_BRIGHT
             elif game.portal_open > 0.01:
-                sub = "正在稳定……"
+                sub = "正在充能……"
                 border = T.AMBER
             else:
-                sub = f"已封闭 · 封印 {done}/3"
+                sub = f"未解锁 · 校准 {done}/3"
                 border = T.AMBER
             ax, ay = portal_c[0] - 165, portal_c[1] + 122
         tw = max(text_width(title, 2), text_width(sub, 2))
@@ -928,11 +974,11 @@ class RoomRenderer:
         core_c = P.project(CORE_XY[0], CORE_XY[1], CORE_Z)
         relay_c = P.project(RELAY_XY[0], RELAY_XY[1], RELAY_Z)
         pillar_c = P.project(PILLAR_XY[0], PILLAR_XY[1], PILLAR_Z)
-        self._callout(fb, core_c[0] + 78, core_c[1] - 66, "1", "校准核心", bool(game.seals["core"]))
-        self._callout(fb, relay_c[0] + 48, relay_c[1] - 76, "2", "引导光束", bool(game.seals["relay"]))
-        self._callout(fb, pillar_c[0] - 60, pillar_c[1] - 130, "3", "校准棱镜", bool(game.seals["pillar"]))
+        self._callout(fb, core_c[0] + 78, core_c[1] - 66, "1", "校准引擎", bool(game.seals["core"]))
+        self._callout(fb, relay_c[0] + 48, relay_c[1] - 76, "2", "铺设信标", bool(game.seals["relay"]))
+        self._callout(fb, pillar_c[0] - 60, pillar_c[1] - 130, "3", "调准滤镜", bool(game.seals["pillar"]))
         gate_done = bool(game.seals["core"] and game.seals["relay"] and game.seals["pillar"])
-        self._callout(fb, portal_c[0] - 70, portal_c[1] - 132, "4", "逃离密室", gate_done)
+        self._callout(fb, portal_c[0] - 70, portal_c[1] - 132, "4", "驶向群星", gate_done)
 
     # ------------------------------------------------------------------ public
     def render(self, fb: Framebuffer, game) -> None:

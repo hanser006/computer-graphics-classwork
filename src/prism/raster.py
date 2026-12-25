@@ -1,6 +1,6 @@
 """Software rasterizer primitives.
 
-Everything visible in PRISM VAULT is produced by this module.  OpenGL is only
+Everything visible in UNFADED LIGHTCONE is produced by this module.  OpenGL is only
 used at the very end to blit the finished RGB framebuffer to the window as one
 textured quad.  Algorithms intentionally follow the course material:
 

@@ -2,11 +2,11 @@
 
 The classwork of HNUST 24 (GIS)1.
 
-This repository collects my Computer Graphics course project: **PRISM VAULT**, an isometric escape-room puzzle game rendered entirely by hand-written rasterization algorithms, with OpenGL 3.3 used only to display the final framebuffer.
+This repository collects my Computer Graphics course project: **UNFADED LIGHTCONE**（未烬光锥）, an isometric observation-car puzzle game rendered entirely by hand-written rasterization algorithms, with OpenGL 3.3 used only to display the final framebuffer.
 
 ---
 
-## Project: PRISM VAULT
+## Project: UNFADED LIGHTCONE
 
 > No graphics-library primitives are used. Every pixel of a 1280×800 RGB8 framebuffer is produced by software rasterization; OpenGL 3.3 does exactly one thing — upload that framebuffer as a texture onto a fullscreen quad.
 
@@ -17,13 +17,13 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
 - **Hand-written software rasterizer**: Bresenham lines (with width and rounded caps), midpoint circle / ellipse, ET+AET scanline polygon fill (concave polygons and vertical gradients), 5×7 bitmap font ROM plus an offline pre-baked Chinese glyph atlas (`prism/glyphs.dat`).
 - **2D clipping**: Cohen–Sutherland, Liang–Barsky, and Sutherland–Hodgman.
 - **3D geometry & transforms**: cuboids, regular n-gonal prisms, regular icosahedron; 3×3 and 4×4 homogeneous matrices, Euler angles, isometric orthographic projection, back-face culling, Lambert diffuse shading, painter's algorithm.
-- **Isometric escape-room scene**: dusk seascape window, breathing glass wall sconces, wall paneling, dust motes, warm/cool light pools, vignette, and a dynamic portal / crystal / light relay / prism pillar.
-- **Three puzzles (three seals before the portal opens)**:
-  1. *Aether Core* — rotate the crystal on yaw/pitch/roll (`A/D`, `W/S`, `Q/E`) until all three axes align.
-  2. *Light Relay* — rotate three mirrors in 45° steps (`1`/`2`/`3` or click; four angles `\ | / —`, two rotations per mirror from the start) to guide a beam onto the receiver.
-  3. *Prism Pillar* — spin three rune rings (`1`/`2`/`3` or click) around the central column to match the wall banner order (cyan / amber / cream); rings wrap around the shaft with proper front/back occlusion.
-- **Story & UI**: 4-page prologue, 3-page epilogue and an ending summary, with 7 illustrations drawn purely from primitives (no image assets); simplified title screen (icon cards + start/display-settings buttons), HUD with three seal badges, hint system, survival manual, blueprint/halftone mode toggle, clean sci-fi chamfered panels, enlarged story navigation buttons.
-- **Controls**: mouse click to interact; `TAB` toggle halftone/blueprint, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` leave fullscreen first (in fullscreen on title/room) or back/skip. IME stays in English mode on the game window so hotkeys are never swallowed by Chinese candidate popups.
+- **Isometric observation-car scene**: star-sea window with curved star trails and a ringed planet, breathing glass wall sconces, wood panelling, stardust drifting up-right, cool/warm light pools, vignette, and a dynamic portal / crystal / light relay / prism pillar.
+- **Three puzzles (three start-up calibrations before the jump gate opens)**:
+  1. *Jump Engine (Aether Core)* — rotate the crystal on yaw/pitch/roll (`A/D`, `W/S`, `Q/E`) until all three axes align.
+  2. *Star-trail Beacon (Light Relay)* — rotate three mirrors in 45° steps (`1`/`2`/`3` or click; four angles `\ | / —`, two rotations per mirror from the start) to guide a beam onto the receiver.
+  3. *Star-sea Filter (Prism Pillar)* — spin three rune rings (`1`/`2`/`3` or click) around the central column to match the wall pennant order (cyan / amber / cream); rings wrap around the shaft with proper front/back occlusion.
+- **Story & UI**: 4-page prologue and 3-page epilogue set on the Astral Express observation car (a red-haired navigator's repair log, a hand-pour coffee cup, an old star chart and the final three calibrations), plus the summary page *Next Stop: The Stars*, with 7 illustrations drawn purely from primitives (no image assets); simplified title screen (icon cards + start/display-settings buttons), HUD with three calibration badges, hint system, survival manual, star-sea / star-chart mode toggle, clean sci-fi chamfered panels, enlarged story navigation buttons, and a dynamic remark on the summary page based on total calibration steps.
+- **Controls**: mouse click to interact; `TAB` toggle star-sea/star-chart, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` leave fullscreen first (in fullscreen on title/room) or back/skip. IME stays in English mode on the game window so hotkeys are never swallowed by Chinese candidate popups.
 - **Quality assurance**: 73 automated unit tests plus an OpenGL readback verification (`--gl-test`).
 
 ### Repository Layout
@@ -133,3 +133,25 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 
 38. **Cross-machine launcher with .venv bootstrap** — `src/play.bat` creates a project `.venv` via `py -3.12` (3.13/3.11 fallback), installs deps there, rejects Python <3.10, and uses a local `extend` fast path when available (`src/play.bat`, `requirements.txt`, `src/main.py`, `src/README.md`).
 39. **De-flake rescale timing test** — best-of-3 `<1.5s` instead of 0.4s wall-clock threshold on slower machines (`src/tests/test_gameplay.py`).
+
+### 2026-12-25 11:05 — Author: hanser006
+
+40. **Story rewrite: Astral Express observation car** — replaced the lighthouse/grandfather narrative with a lighter "repair the stalled carriage, hand the star map to the next traveller" arc: new 4-page prologue (star-trail window + pour-over cup, navigator's notebook + star chart + brass key, quiet observation cabin, three calibrations) and 3-page epilogue (gate wakes, scratched inscription, silver star sea), all 7 `_art_*` illustrations redrawn with the software primitives (`prism/story.py`).
+41. **Three calibrations re-themed** — Jump Engine / Star-trail Beacon / Star-sea Filter, each overlay now carries an opening quote and a completion quote; hover labels, hint callouts, toasts and the survival manual updated (`prism/overlays.py`, `prism/room.py`, `prism/game.py`).
+42. **Summary page & stardust** — new title *Jump Ready*, two-line closing copy, dynamic remark by total calibration steps (≤28 vs >28), and the falling confetti reworked into twinkling four-point stardust fragments (`prism/overlays.py`, `prism/game.py`).
+43. **Scene & mode naming** — room window now shows a deep-blue star sea with curved star trails and a ringed planet; motes drift up-right as stardust; `TAB` modes renamed 星海 (star sea) / 航图 (star chart) (`prism/room.py`, `prism/overlays.py`, `src/main.py`).
+44. **Glyphs, tests & docs** — re-baked `prism/glyphs.dat` for all new copy, updated the affected test assertions, regenerated every screenshot, and rewrote the gameplay guide (`src/prism/glyphs.dat`, `src/tests/`, `src/docs/`).
+
+### 2026-12-25 11:20 — Author: hanser006
+
+45. **Title & final copy pass** — project renamed **未烬光锥 / UNFADED LIGHTCONE** (title screen, window title, docs); epilogue page 1 retitled 《鸣笛》 and rewritten around the door sliding open, amber light and the low whistle; prologue page 3 now uses the clean white cup with an old tea ring instead of a lingering coffee aroma; prologue page 2 bookmark line and epilogue page 2 scratch marks echo the "下一站" motif; intro last-page button becomes 「开始校准」; summary page retitled 《下一站：群星》 with softer step-based remarks (`prism/story.py`, `prism/overlays.py`, `src/main.py`).
+46. **Rebaked glyph atlas & refreshed screenshots** — 570 chars × 19 sizes; 73 tests pass, acceptance 10/10, all screenshots regenerated.
+
+### 2026-12-25 11:35 — Author: hanser006
+
+47. **Star-rail visual identity pass** — `room.py`: red-gold aisle runner with amber edge lines and platform safety lines from the jump gate to the floor sigil (anchored in floor space, plus wireframe in star-chart mode); once all three calibrations are done and the gate opens, the shaft stardust runs 2.5× faster and stretches into 9–18 px fading streaks. `story.py`: notched golden ticket (star emblem, perforation, barcode stub) in the prologue-2 chart art; distant mini train silhouette (wedge nose, 3 cars, warm windows, headlight cone, fading star trail) in the epilogue-3 starfield. `overlays.py`: `EXPR // OBS.DECK` plate on title screen and HUD, `TICKET VERIFIED` stamp on the summary page, red/green railway signal beside the beacon receiver, and amber/cyan light streaks skimming the summary-page margins.
+48. **Verification** — all new elements use logical-canvas coordinates / floor anchors so they scale with resolution; 73 tests pass, acceptance 10/10, screenshots regenerated.
+
+### 2026-12-25 11:40 — Author: hanser006
+
+49. **Clean-up pass: nameless travellers & plate rename** — the inscription art now shows two faint scratched rows `TO THE STARS` / `A.V.   M.R.   EXP-04` flanked by four-point star marks instead of modern Chinese names; the industrial plate on title screen, HUD and docs is now `EXPR // OBS.DECK`; a project-wide search confirms no legacy seventh-floor naming remains (`prism/story.py`, `prism/overlays.py`, docs). Glyph atlas rebaked to 566 chars × 19 sizes; 73 tests pass, acceptance 10/10, screenshots refreshed.

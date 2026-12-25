@@ -123,7 +123,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "relay")
         self.advance(RELAY_CLOSE_TIME * 0.6)
         self.assertEqual(g.state, "playing")
-        self.assertIn("光路已接通", g.toast)
+        self.assertIn("星轨信标已全亮", g.toast)
         self.assertEqual(g.portal_open, 0.0)          # only one seal so far
 
         # --- Seal I: aether core, solved while the relay is already online
@@ -132,7 +132,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "core")
         self.advance(CORE_LOCK_TIME * 0.6)
         self.assertEqual(g.state, "playing")
-        self.assertIn("封印一完成", g.toast)
+        self.assertIn("校准一完成", g.toast)
         self.assertEqual(g.stats["core_steps"], 9)
         self.assertEqual(g.portal_open, 0.0)          # still two of three seals
 
@@ -142,7 +142,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "pillar")
         self.advance(PILLAR_CLOSE_TIME * 0.6)
         self.assertEqual(g.state, "playing")
-        self.assertIn("三封印完成", g.toast)
+        self.assertIn("三项校准完成", g.toast)
         self.assertEqual(g.stats["ring_spins"], 7)
 
         # --- Portal stabilises (ramps during the pillar lock) and then opens
@@ -150,7 +150,7 @@ class GameplayTest(unittest.TestCase):
         self.assertLess(g.portal_open, 1.0)
         self.click(*self.world_point("portal"))
         self.assertEqual(g.state, "playing")          # still stabilising
-        self.assertIn("稳定中", g.toast)
+        self.assertIn("正在充能", g.toast)
         self.advance(1.2)
         self.assertEqual(g.portal_open, 1.0)
         self.click(*self.world_point("portal"))
@@ -433,8 +433,8 @@ class GameplayTest(unittest.TestCase):
                             f"missing glyph for {ch!r} at scale {scale}")
         labels = {S.next_label("intro", 0), S.next_label("intro", len(S.INTRO_PAGES) - 1),
                   S.next_label("ending", 0), S.next_label("ending", len(S.ENDING_PAGES) - 1)}
-        self.assertIn("踏入密室", labels)
-        self.assertIn("走进清晨", labels)
+        self.assertIn("开始校准", labels)
+        self.assertIn("驶向群星", labels)
 
     def test_won_screen_enter_restarts(self):
         g = self.game

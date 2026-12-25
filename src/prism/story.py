@@ -16,7 +16,7 @@ from . import theme as T
 from .font import draw_text, text_width
 from .meshes import draw_icosa
 from .raster import Framebuffer, lerp_color
-from .transform import IsoProjector, euler_core_matrix
+from .transform import IsoProjector, euler_core_matrix, rotate_point_2d
 from .ui import chamfer_pts, draw_button, draw_diamond, draw_panel
 
 W, H = 1280, 800
@@ -49,93 +49,108 @@ class StoryPage:
 
 INTRO_PAGES: tuple[StoryPage, ...] = (
     StoryPage(
-        "序章 · 一", "第七层",
+        "序章 · 一", "轨道尽头的车厢",
         (
-            "雾港的灯塔有七层。小时候，你总坐在",
-            "第七层的台阶上，看外公校准棱镜、拨正镜面，",
-            "把黄昏切成一片片光，送到每一艘晚归的船上。",
+            "很久以前，这节车厢停在荒凉的轨道尽头，",
+            "锈得连车门都推不开。",
             "",
-            "他说，灯不是用来照亮海的。",
-            "灯是用来告诉海上的人——有人在等你。",
+            "后来，有个红头发的女人提着工具箱找了过来。",
+            "她花了好几年敲打、擦拭、校准，",
+            "最后在窗前泡了杯苦得发涩的咖啡。",
+            "",
+            "“修好它有什么用？”曾经有人问她。",
+            "她笑着晃了晃杯子：“当然是为了去看看，",
+            "星图的空白处到底画着什么啊。”",
         ),
-        "lighthouse", "雾港 · 第七层",
+        "window", "观测车厢 · 星轨窗景与手冲咖啡",
     ),
     StoryPage(
-        "序章 · 二", "最后一个黄昏",
+        "序章 · 二", "领航员的笔记本",
         (
-            "后来，船少了，雾散了，灯塔一层层暗下去。",
-            "外公走的那天，第七层还亮着。",
+            "列车启程后，留下了很多走过的坐标，",
+            "也留下了很多还没来得及去的名字。",
             "",
-            "他在门上留了一句话：",
+            "领航员的笔记本上没有什么宏大的誓言，",
+            "只有一页页潦草的维修记录：",
             "",
-            "“光不会自己找到路。",
-            "它得有人记得，它该往哪里去。”",
+            "“三号棱镜容易偏，跃迁前记得核对。”",
+            "",
+            "最后一页夹着一枚书签，背面写着：",
+            "“下一站还没填名字，就留给下一个推门进来的人吧。”",
         ),
-        "letter", "他留在桌上的信",
+        "chart", "旧航图、维修记录与黄铜钥匙",
     ),
     StoryPage(
-        "序章 · 三", "回到第七层",
+        "序章 · 三", "推开舱门",
         (
-            "很多年后，你推开那扇门。",
-            "房间里的一切都停在那个黄昏：",
-            "晶体偏了角度，镜子倒向一边，",
-            "光束在墙角熄灭，传送门沉睡着。",
+            "今天，我推开了这扇沉睡的舱门。",
             "",
-            "桌上没有灰。像是有人每天都会来，",
-            "擦一遍，再等一等。",
+            "窗外群星静静流淌，引擎核心还偏着角度，",
+            "信标的光束漏在角落。",
+            "操作台被擦得很亮，台角那只白瓷杯干干净净，",
+            "杯底只留着一圈浅褐色的旧茶渍。",
+            "这里一点也不显得冷清，",
+            "反而像上一班领航员只是刚下站去透气。",
         ),
-        "door", "停在黄昏里的密室",
+        "cabin", "星光洒落的静谧观测室",
     ),
     StoryPage(
-        "序章 · 四", "把光点亮",
+        "序章 · 四", "最后三道校准",
         (
-            "校准核心，是让心回到它本来的方向；",
-            "引光入器，是让光抵达它该去的地方；",
-            "校准棱镜，是让散落的光各归其位。",
+            "前面的门还锁着，只差最后三道启动校准。",
             "",
-            "三道封印都亮起时，门会醒来。",
-            "别怕——门的那边不是远方，",
-            "是你终于愿意带着这盏灯，走进的清晨。",
+            "我卷起袖子，把手放上了微凉的控制台。",
+            "",
+            "既然前人已经把轨道铺到了这里——",
+            "那么下一站，就由我来点火吧。",
         ),
-        "seals", "三道封印，一把钥匙",
+        "seals", "三道启动校准，一把钥匙",
     ),
 )
 
 ENDING_PAGES: tuple[StoryPage, ...] = (
     StoryPage(
-        "尾声 · 一", "门醒了",
+        "尾声 · 一", "鸣笛",
         (
-            "传送门亮起的那一刻，整个房间像一只",
-            "被点亮的灯笼。",
+            "最后一道色环扣响时，脚底传来一阵细微而熟悉的震动。",
             "",
-            "你听见很远的地方，有船笛响了一声。",
-            "光从门里漫出来，落在你肩上，是暖的。",
+            "六边形车门向两侧滑开，暖光顺着接缝漫出来，",
+            "把冷青色的星尘染成了琥珀色。",
+            "",
+            "车厢外响起一声低沉的汽笛——",
+            "沉寂了很久的轨道，重新接上了星海。",
         ),
-        "gate", "第七层的门，终于醒来",
+        "gate", "暖光涌出的舱门与星轨",
     ),
     StoryPage(
-        "尾声 · 二", "门框上的字",
+        "尾声 · 二", "门框上的刻痕",
         (
-            "门框内侧刻着一行歪歪扭扭的小字，",
-            "是你小时候的字迹：",
+            "我扶着门框踏出一步，",
+            "指尖碰到了金属边缘的刻痕。",
             "",
-            "“外公，我长大了也要当守灯人。”",
+            "上面是几道浅浅的刻痕，",
+            "记着以前那些早已去往别处的旅人留下的记号。",
             "",
-            "下面有人用很轻的刻痕补了一句：",
-            "“不用当守灯人。只要记得，替我把灯留着。”",
+            "最底下，是一句被光磨得很柔和的话：",
+            "",
+            "“别怕走错路。只要还在向前，”",
+            "“每一步都在画新的星图。”",
         ),
-        "inscription", "刻在门框上的两行字",
+        "inscription", "刻在门框内侧的两行字",
     ),
     StoryPage(
-        "尾声 · 三", "走进清晨",
+        "尾声 · 三", "愿此行，终抵群星",
         (
-            "你走进清晨。身后的第七层没有熄灭，",
-            "它一直亮着。",
+            "我跨过门槛，眼前是铺满整片视野的银白色星海。",
             "",
-            "你终于明白：你没有修好一盏灯，",
-            "你只是带着被照亮过的自己，成了光。",
+            "身后的观测室没有熄灭，",
+            "它只是安静地亮着灯，等待下一位好奇的乘客。",
+            "",
+            "我紧了紧背包，迎着光迈开步子——",
+            "",
+            "“愿此行，终抵群星。”",
         ),
-        "dawn", "雾港的清晨",
+        "starfield", "跃向群星的光门",
     ),
 )
 
@@ -150,7 +165,7 @@ def next_label(mode: str, index: int) -> str:
     pages = PAGES[mode]
     if index < len(pages) - 1:
         return "继续"
-    return "踏入密室" if mode == "intro" else "走进清晨"
+    return "开始校准" if mode == "intro" else "驶向群星"
 
 
 # ---------------------------------------------------------------------------
@@ -193,205 +208,382 @@ def _figure(fb: Framebuffer, cx: float, foot_y: float, h: float, body=(22, 17, 4
             rim, rw, alpha=0.8, caps=False)
 
 
-def _lighthouse(fb: Framebuffer, cx: float, base_y: float, s: float, lit: bool = True, beam_left: bool = True,
-                beam_scale: float = 2.0) -> None:
-    """Tapered lighthouse tower with gallery, lantern room, roof and optional beam."""
-    top_w, bot_w = s * 0.125, s * 0.21
-    dark = (32, 23, 54)
-    body = [(cx - bot_w, base_y), (cx + bot_w, base_y), (cx + top_w, base_y - s * 0.72), (cx - top_w, base_y - s * 0.72)]
-    fb.polygon(body, dark)
-    # lit face on the left
-    fb.polygon([(cx - bot_w, base_y), (cx - bot_w * 0.50, base_y), (cx - top_w * 0.50, base_y - s * 0.72),
-                (cx - top_w, base_y - s * 0.72)], (208, 108, 102), alpha=0.9)
-    # two painted bands
-    for k in (0.30, 0.55):
-        yk = base_y - s * 0.72 * k
-        wk = bot_w - (bot_w - top_w) * k
-        fb.line(cx - wk, yk, cx + wk, yk, (206, 120, 108), max(2, int(s * 0.022)), alpha=0.55, caps=False)
-    gy = base_y - s * 0.72
-    fb.fill_rect(cx - top_w * 1.55, gy - s * 0.055, top_w * 3.1, s * 0.055, (24, 17, 42))
-    ly1 = gy - s * 0.055
-    ly0 = ly1 - s * 0.13
-    lx0, lx1 = cx - top_w * 0.95, cx + top_w * 0.95
-    fb.fill_rect(lx0, ly0, lx1 - lx0, ly1 - ly0, (255, 226, 160) if lit else (70, 56, 92))
-    if lit:
-        cyb = (ly0 + ly1) / 2.0
-        fb.glow(cx, cyb, s * 0.36, (255, 200, 120), 0.5, 4)
-        fb.fill_rect(lx0 + 2, ly0 + 2, (lx1 - lx0) - 4, (ly1 - ly0) - 4, (255, 248, 226))
-        if beam_left:
-            bx0 = cx - top_w * 0.9
-            fb.polygon([(bx0, cyb - 3), (bx0 - s * beam_scale, cyb - s * 0.24),
-                        (bx0 - s * beam_scale, cyb + s * 0.17), (bx0, cyb + 3)], (255, 236, 190), alpha=0.15)
-            fb.polygon([(bx0, cyb - 2), (bx0 - s * beam_scale * 0.62, cyb - s * 0.11),
-                        (bx0 - s * beam_scale * 0.62, cyb + s * 0.08), (bx0, cyb + 2)], (255, 240, 200), alpha=0.14)
-    else:
-        fb.line(cx, ly0, cx, ly1, (40, 32, 62), 2, caps=False)
-    roof = [(cx - top_w * 1.28, ly0), (cx + top_w * 1.28, ly0), (cx, ly0 - s * 0.11)]
-    fb.polygon(roof, (24, 17, 42))
-    fb.fill_circle(cx, ly0 - s * 0.125, max(2, s * 0.018), (24, 17, 42))
+def _oval_pts(cx: float, cy: float, rx: float, ry: float, n: int = 28) -> list[tuple[float, float]]:
+    return [(cx + rx * math.cos(2.0 * math.pi * k / n), cy + ry * math.sin(2.0 * math.pi * k / n)) for k in range(n)]
 
 
-def _birds(fb: Framebuffer, x: float, y: float, s: float, col=(34, 26, 58)) -> None:
-    fb.line(x - s, y, x, y + s * 0.45, col, 2, caps=False)
-    fb.line(x, y + s * 0.45, x + s, y, col, 2, caps=False)
+def _trail(fb: Framebuffer, x0: float, x1: float, y_fn, col, width: int = 2, alpha: float = 0.35,
+           steps: int = 14) -> None:
+    """A curved star trail drawn as a smooth polyline across the given x range."""
+    pts = []
+    for k in range(steps + 1):
+        u = k / float(steps)
+        pts.append((x0 + (x1 - x0) * u, y_fn(u)))
+    fb.polyline(pts, col, width, alpha=alpha, caps=True)
 
 
 # ---------------------------------------------------------------------------
 # Illustrations (each draws inside (x, y, w, h))
 # ---------------------------------------------------------------------------
-def _art_lighthouse(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+def _art_window(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+    """Prologue 1: brass-framed observation window full of star trails, with a
+    white ceramic pour-over cup steaming on the sill."""
     rng = random.Random(101)
-    horizon = y + h * 0.60
-    _vgrad(fb, x, y, w, horizon - y, (40, 30, 88), (248, 140, 114))
-    _stars(fb, rng, x + 6, y + 8, w - 12, (horizon - y) * 0.55, 26)
-    sun_x = x + w * 0.26
-    fb.glow(sun_x, horizon, 92, (255, 196, 128), 0.50, 5)
-    fb.fill_circle(sun_x, horizon - 10, 30, (255, 226, 172))
-    fb.fill_circle(sun_x, horizon - 10, 21, (255, 246, 222))
-    # sea
-    _vgrad(fb, x, horizon, w, y + h - horizon, (196, 112, 126), (30, 24, 68))
-    for k in range(7):
-        gy = horizon + 10 + k * 15
-        gw = 22 + k * 9
-        fb.line(sun_x - gw, gy, sun_x + gw, gy, (255, 214, 160), 2, alpha=max(0.10, 0.55 - k * 0.07), caps=False)
-    for k in range(9):
-        wy = horizon + 16 + k * 21
-        wx = x + 20 + ((k * 53) % 150)
-        fb.line(wx, wy, wx + 34 + (k % 3) * 12, wy, (220, 170, 200), 1, alpha=0.20, caps=False)
-    # cliff with a level summit so the lighthouse and keeper's house stand on solid ground
-    plat = horizon + 2
-    cliff = [(x + w * 0.50, horizon + 42), (x + w * 0.60, plat),
-             (x + w, plat), (x + w, y + h), (x + w * 0.46, y + h)]
-    fb.polygon(cliff, (26, 19, 48))
-    fb.line(x + w * 0.50, horizon + 42, x + w * 0.60, plat, (236, 142, 112), 2, alpha=0.55, caps=False)
-    fb.line(x + w * 0.60, plat, x + w, plat, (236, 142, 112), 2, alpha=0.35, caps=False)
-    # lighthouse + keeper's house, both seated on the level summit
-    lx = x + w * 0.84
-    _lighthouse(fb, lx, plat, 218, lit=True, beam_left=True, beam_scale=1.35)
-    hx, hy = x + w * 0.62, plat
-    fb.polygon([(hx, hy), (hx + 52, hy), (hx + 52, hy - 30), (hx, hy - 30)], (30, 22, 52))
-    fb.polygon([(hx - 6, hy - 30), (hx + 58, hy - 30), (hx + 26, hy - 46)], (22, 16, 40))
-    fb.fill_rect(hx + 18, hy - 20, 10, 12, (255, 216, 150))
-    fb.glow(hx + 23, hy - 14, 16, (255, 196, 120), 0.5, 3)
-    fb.fill_rect(hx + 38, hy - 22, 6, 22, (18, 14, 36))
-    # foreground rock + grass line
-    fg = [(x, y + h - 34), (x + w * 0.30, y + h - 54), (x + w * 0.56, y + h - 28), (x + w * 0.64, y + h), (x, y + h)]
-    fb.polygon(fg, (18, 14, 38))
-    fb.line(x + 6, y + h - 34, x + w * 0.30, y + h - 54, (226, 132, 108), 2, alpha=0.45, caps=False)
-    _birds(fb, x + w * 0.36, y + h * 0.30, 8)
-    _birds(fb, x + w * 0.42, y + h * 0.25, 6)
-    _birds(fb, x + w * 0.20, y + h * 0.36, 5)
+    _vgrad(fb, x, y, w, h, (16, 15, 44), (34, 26, 72))
+
+    # --- brass-framed window ---
+    fx, fy, fw, fh = x + 34, y + 26, w - 68, h * 0.60
+    fb.fill_rect(fx - 10, fy - 10, fw + 20, fh + 20, (52, 34, 58))
+    fb.fill_rect(fx - 10, fy - 10, fw + 20, 4, (214, 160, 112))
+    fb.fill_rect(fx - 10, fy + fh + 6, fw + 20, 4, (40, 26, 48))
+    fb.fill_rect(fx - 14, fy + fh + 10, fw + 28, 14, (78, 50, 62))
+    fb.fill_rect(fx - 14, fy + fh + 10, fw + 28, 3, (226, 172, 122))
+
+    gx0, gy0, gw, gh = fx, fy, fw, fh
+    _vgrad(fb, gx0, gy0, gw, gh, (12, 13, 48), (64, 46, 118))
+    for _ in range(46):
+        sx = gx0 + 6 + rng.random() * (gw - 12)
+        sy = gy0 + 6 + rng.random() * (gh - 12)
+        fb.fill_circle(sx, sy, 1 if rng.random() < 0.8 else 2, (255, 244, 224), rng.uniform(0.35, 0.95))
+
+    # curved star trails sweeping across the glass (cyan / cream / pale blue / amber)
+    _trail(fb, gx0 + 10, gx0 + gw - 10, lambda u: gy0 + gh * (0.56 - 0.30 * u + 0.26 * u * u),
+           (120, 232, 240), 2, 0.42)
+    _trail(fb, gx0 + 10, gx0 + gw - 10, lambda u: gy0 + gh * (0.74 - 0.34 * u + 0.30 * u * u),
+           (255, 236, 200), 2, 0.36)
+    _trail(fb, gx0 + 10, gx0 + gw - 10, lambda u: gy0 + gh * (0.34 - 0.22 * u + 0.20 * u * u),
+           (150, 200, 255), 2, 0.30)
+    _trail(fb, gx0 + 10, gx0 + gw - 10, lambda u: gy0 + gh * (0.90 - 0.30 * u + 0.18 * u * u),
+           (255, 206, 140), 2, 0.26)
+
+    # ringed planet in the upper-left of the glass
+    px_, py_ = gx0 + gw * 0.20, gy0 + gh * 0.28
+    fb.glow(px_, py_, 30, (120, 170, 240), 0.26, 3)
+    fb.fill_circle(px_, py_, 13, (86, 104, 190))
+    fb.fill_circle(px_ - 4, py_ - 4, 7, (156, 182, 238), 0.9)
+    fb.ellipse(px_, py_, 23, 7, (224, 220, 255), 2, alpha=0.55)
+
+    # mullions
+    mx = gx0 + gw * 0.5
+    fb.fill_rect(mx - 3, gy0, 6, gh, (58, 38, 64))
+    fb.fill_rect(mx - 3, gy0, 2, gh, (210, 158, 110), 0.7)
+    my = gy0 + gh * 0.52
+    fb.fill_rect(gx0, my - 3, gw, 6, (58, 38, 64))
+    fb.fill_rect(gx0, my - 3, gw, 2, (210, 158, 110), 0.55)
+    fb.polygon_outline([(gx0, gy0), (gx0 + gw, gy0), (gx0 + gw, gy0 + gh), (gx0, gy0 + gh)],
+                       (24, 16, 40), 3, closed=True, caps=False)
+    # faint diagonal reflection on the glass
+    fb.polygon([(gx0 + 10, gy0 + 10), (gx0 + 56, gy0 + 10), (gx0 + 22, gy0 + gh - 10), (gx0 + 10, gy0 + gh - 10)],
+               (220, 232, 255), alpha=0.045)
+
+    # --- counter / sill ---
+    desk_y = y + h * 0.70
+    _vgrad(fb, x, desk_y, w, y + h - desk_y, (86, 54, 64), (40, 26, 46))
+    fb.line(x, desk_y, x + w, desk_y, (236, 178, 124), 2, alpha=0.9, caps=False)
+    for k in range(4):
+        ly = desk_y + 30 + k * 36
+        fb.line(x + 12, ly, x + w - 12, ly + 5, (34, 22, 42), 2, alpha=0.4, caps=False)
+
+    # --- white ceramic cup: handle, saucer, body, coffee, steam ---
+    cx, top_y = x + w * 0.58, desk_y - 44
+    base_y = desk_y + 44
+    # handle (drawn first so the cup body overlaps its left half)
+    fb.circle(cx + 36, top_y + 40, 17, (242, 236, 228), 7)
+    fb.circle(cx + 36, top_y + 40, 17, (198, 190, 188), 1, alpha=0.6)
+    # saucer
+    fb.polygon(_oval_pts(cx, base_y + 4, 80, 18), (24, 16, 40), alpha=0.5)
+    fb.polygon(_oval_pts(cx, base_y, 80, 18), (250, 246, 238), color2=(206, 198, 196))
+    fb.polygon_outline(_oval_pts(cx, base_y, 80, 18), (150, 140, 150), 2, closed=True, caps=False)
+    fb.polygon(_oval_pts(cx, base_y - 1, 56, 11), (226, 220, 212))
+    # cup body (slightly tapered with a rounded foot)
+    body = [(cx - 34, top_y), (cx + 34, top_y), (cx + 28, base_y - 14), (cx + 18, base_y - 2),
+            (cx - 18, base_y - 2), (cx - 28, base_y - 14)]
+    fb.polygon(body, (255, 251, 244), color2=(208, 198, 194))
+    fb.polygon([(cx - 34, top_y), (cx - 22, top_y), (cx - 16, base_y - 4), (cx - 28, base_y - 14)],
+               (232, 226, 220), alpha=0.8)
+    fb.polygon([(cx + 18, top_y), (cx + 34, top_y), (cx + 28, base_y - 14), (cx + 20, base_y - 6)],
+               (196, 186, 184), alpha=0.7)
+    fb.polygon_outline(body, (58, 42, 56), 2, closed=True, caps=False)
+    # rim + coffee surface
+    fb.polygon(_oval_pts(cx, top_y, 34, 10), (255, 252, 246))
+    fb.polygon_outline(_oval_pts(cx, top_y, 34, 10), (58, 42, 56), 2, closed=True, caps=False)
+    fb.polygon(_oval_pts(cx, top_y + 1, 27, 7), (74, 42, 28))
+    fb.ellipse(cx - 4, top_y, 17, 4, (156, 100, 64), 2, alpha=0.75)
+    # two curling ribbons of steam
+    for k, (dx, amp, ph, rise) in enumerate(((-10, 10, 0.0, 108), (10, 12, 1.9, 124))):
+        pts = []
+        for i in range(13):
+            u = i / 12.0
+            sy = top_y - 10 - u * rise
+            sx = cx + dx + amp * math.sin(u * 5.4 + ph) * (0.35 + 0.65 * u)
+            pts.append((sx, sy))
+        fb.polyline(pts, (255, 236, 208), 3, alpha=0.62 - 0.20 * k, caps=True)
+
+    # stardust drifting in the foreground
+    for _ in range(18):
+        mx_ = x + 20 + rng.random() * (w - 40)
+        my_ = y + 20 + rng.random() * (h - 40)
+        fb.fill_circle(mx_, my_, 1 if rng.random() < 0.75 else 2, (255, 236, 208), rng.uniform(0.15, 0.45))
 
 
-def _art_letter(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+def _art_chart(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+    """Prologue 2: an old star chart with a scribbled notebook note, a red
+    bookmark ribbon and a brass key resting under a warm desk lamp."""
     rng = random.Random(202)
-    _vgrad(fb, x, y, w, h, (66, 42, 66), (28, 19, 42))
-    desk_y = y + h * 0.50
-    _vgrad(fb, x, desk_y, w, y + h - desk_y, (80, 48, 62), (42, 27, 46))
-    for k in range(7):
-        ly = desk_y + 14 + k * 26
-        fb.line(x + 10, ly, x + w - 10, ly + 4, (38, 24, 44), 2, alpha=0.35, caps=False)
-    fb.line(x, desk_y, x + w, desk_y, (110, 70, 86), 2, alpha=0.8, caps=False)
+    _vgrad(fb, x, y, w, h, (42, 34, 82), (20, 16, 44))
+    desk_y = y + h * 0.40
+    _vgrad(fb, x, desk_y, w, y + h - desk_y, (84, 54, 64), (42, 27, 46))
+    for k in range(8):
+        ly = desk_y + 16 + k * 30
+        fb.line(x + 10, ly, x + w - 10, ly + 5, (38, 24, 44), 2, alpha=0.35, caps=False)
+    fb.line(x, desk_y, x + w, desk_y, (120, 78, 92), 2, alpha=0.85, caps=False)
+
     # lamp top-right
-    lx, ly = x + w - 84, y + 74
-    fb.glow(lx, ly + 10, 150, (255, 186, 104), 0.42, 5)
-    shade = [(lx - 44, ly + 22), (lx + 44, ly + 22), (lx + 24, ly - 26), (lx - 24, ly - 26)]
+    lx, ly = x + w - 78, y + 62
+    fb.glow(lx, ly + 10, 140, (255, 186, 104), 0.40, 5)
+    shade = [(lx - 40, ly + 20), (lx + 40, ly + 20), (lx + 22, ly - 24), (lx - 22, ly - 24)]
     fb.polygon(shade, (255, 196, 116), color2=(226, 132, 88))
-    fb.polygon([(lx - 30, ly + 14), (lx + 30, ly + 14), (lx + 17, ly - 18), (lx - 17, ly - 18)], (255, 236, 186))
+    fb.polygon([(lx - 27, ly + 12), (lx + 27, ly + 12), (lx + 15, ly - 16), (lx - 15, ly - 16)], (255, 236, 186))
     fb.polygon_outline(shade, T.INK, 2, closed=True, caps=False)
-    fb.line(lx, ly + 22, lx, ly + 82, T.INK, 4, caps=False)
-    fb.ellipse(lx, ly + 84, 26, 8, T.INK, 4)
-    # warm light pool on the desk
-    pool = [(lx - 150 + 90 * math.cos(math.radians(a)), desk_y + 74 + 28 * math.sin(math.radians(a))) for a in range(0, 360, 20)]
-    fb.polygon(pool, (255, 206, 140), alpha=0.10)
-    # paper sheet (slightly tilted)
-    p0, p1, p2, p3 = (x + 48, y + 190), (x + 318, y + 168), (x + 346, y + 398), (x + 76, y + 422)
-    fb.polygon([(p0[0] + 8, p0[1] + 9), (p1[0] + 8, p1[1] + 9), (p2[0] + 8, p2[1] + 9), (p3[0] + 8, p3[1] + 9)], (10, 8, 22), alpha=0.45)
-    fb.polygon([p0, p1, p2, p3], (252, 236, 206), color2=(230, 198, 162))
-    fb.polygon_outline([p0, p1, p2, p3], (150, 104, 92), 1, closed=True, caps=False)
-    # handwriting: wavy ink lines that follow the paper tilt
+    fb.line(lx, ly + 20, lx, ly + 74, T.INK, 4, caps=False)
+    fb.ellipse(lx, ly + 76, 24, 8, T.INK, 4)
+    # warm pool on the desk
+    fb.polygon(_oval_pts(lx - 70, desk_y + 66, 150, 30), (255, 206, 140), alpha=0.10)
+
+    # --- star chart sheet (slightly tilted) ---
+    p0, p1, p2, p3 = (x + 42, y + 178), (x + 300, y + 158), (x + 330, y + 392), (x + 72, y + 418)
+    fb.polygon([(p0[0] + 8, p0[1] + 9), (p1[0] + 8, p1[1] + 9), (p2[0] + 8, p2[1] + 9), (p3[0] + 8, p3[1] + 9)],
+               (10, 8, 22), alpha=0.45)
+    fb.polygon([p0, p1, p2, p3], (244, 234, 212), color2=(212, 192, 170))
+    fb.polygon_outline([p0, p1, p2, p3], (150, 110, 100), 2, closed=True, caps=False)
+
     def paper_pt(u: float, v: float) -> tuple[float, float]:
         top_x, top_y = p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u
         bot_x, bot_y = p3[0] + (p2[0] - p3[0]) * u, p3[1] + (p2[1] - p3[1]) * u
         return (top_x + (bot_x - top_x) * v, top_y + (bot_y - top_y) * v)
-    rows = ((0.16, 0.80), (0.27, 0.88), (0.38, 0.72), (0.49, 0.84), (0.60, 0.64), (0.74, 0.42))
-    for ri, (v, u_end) in enumerate(rows):
-        pts = []
-        for k in range(13):
-            u = 0.10 + (u_end - 0.10) * k / 12.0
-            wob = 0.012 * math.sin(k * 1.9 + ri * 1.3)
-            pts.append(paper_pt(u, v + wob))
-        fb.polyline(pts, (92, 58, 88), 2, alpha=0.78, caps=True)
-    # signature flourish + wax seal
-    fb.polyline([paper_pt(0.10, 0.86), paper_pt(0.18, 0.875), paper_pt(0.26, 0.855), paper_pt(0.34, 0.875)], (92, 58, 88), 2, caps=True)
-    sx_, sy_ = paper_pt(0.80, 0.78)
-    fb.fill_circle(sx_, sy_, 19, (188, 66, 82))
-    fb.fill_circle(sx_, sy_, 15, (212, 88, 98))
-    fb.polygon_outline(_hex_pts(sx_, sy_, 9), (255, 226, 190), 2, closed=True, caps=False)
-    fb.polygon([(sx_ - 12, sy_ + 16), (sx_ - 4, sy_ + 16), (sx_ - 10, sy_ + 40)], (156, 52, 72))
-    fb.polygon([(sx_ + 4, sy_ + 16), (sx_ + 12, sy_ + 16), (sx_ + 14, sy_ + 38)], (156, 52, 72))
-    # envelope on the left, overlapping the sheet corner
-    ex, ey = x + 26, y + 330
-    env = [(ex, ey + 14), (ex + 108, ey), (ex + 118, ey + 78), (ex + 10, ey + 92)]
-    fb.polygon([(px + 5, py + 6) for px, py in env], (10, 8, 22), alpha=0.4)
-    fb.polygon(env, (176, 104, 104), color2=(128, 72, 88))
-    fb.polygon_outline(env, T.INK, 2, closed=True, caps=False)
-    fb.line(ex + 2, ey + 16, ex + 58, ey + 50, T.INK, 2, caps=False)
-    fb.line(ex + 106, ey + 2, ex + 58, ey + 50, T.INK, 2, caps=False)
-    fb.fill_circle(ex + 60, ey + 56, 8, (226, 96, 100))
-    fb.circle(ex + 60, ey + 56, 8, T.INK, 2)
-    # dust in the lamplight
+
+    # faint coordinate grid
+    for i in range(1, 7):
+        u = i / 7.0
+        fb.line(*paper_pt(u, 0.08), *paper_pt(u, 0.92), (148, 132, 148), 1, alpha=0.30, caps=False)
+    for i in range(1, 6):
+        v = 0.10 + i * 0.13
+        fb.line(*paper_pt(0.06, v), *paper_pt(0.94, v), (148, 132, 148), 1, alpha=0.30, caps=False)
+
+    # constellation: linked stars across the sheet
+    nodes = ((0.16, 0.74), (0.30, 0.56), (0.45, 0.63), (0.58, 0.42), (0.72, 0.34), (0.84, 0.20))
+    pts = [paper_pt(u, v) for u, v in nodes]
+    fb.polyline(pts, (104, 74, 112), 2, alpha=0.8, caps=True)
+    for i, (sx_, sy_) in enumerate(pts):
+        r = 4 if i in (1, 3) else 3
+        fb.fill_circle(sx_, sy_, r, (186, 126, 84))
+        fb.circle(sx_, sy_, r + 2, (104, 74, 112), 1, alpha=0.7)
+    # small orbit sketch
+    ox, oy = paper_pt(0.70, 0.72)
+    fb.ellipse(ox, oy, 24, 12, (104, 74, 112), 2, alpha=0.65)
+    fb.fill_circle(ox, oy, 4, (186, 126, 84))
+    # compass rose bottom-left of the sheet
+    rx_, ry_ = paper_pt(0.20, 0.26)
+    fb.line(rx_ - 18, ry_, rx_ + 18, ry_, (104, 74, 112), 2, alpha=0.7, caps=False)
+    fb.line(rx_, ry_ - 18, rx_, ry_ + 18, (104, 74, 112), 2, alpha=0.7, caps=False)
+    fb.polygon(_hex_pts(rx_, ry_, 8, 0), (186, 126, 84), alpha=0.85)
+    # repair-log scribbles along the lower edge
+    for ri, (v, u_end) in enumerate(((0.84, 0.80), (0.90, 0.56))):
+        spts = []
+        for k in range(11):
+            u = 0.12 + (u_end - 0.12) * k / 10.0
+            spts.append(paper_pt(u, v + 0.010 * math.sin(k * 2.1 + ri * 1.4)))
+        fb.polyline(spts, (92, 58, 88), 2, alpha=0.72, caps=True)
+
+    # --- small note card with a red bookmark ribbon ---
+    n0, n1, n2, n3 = (x + 252, y + 322), (x + 368, y + 308), (x + 380, y + 404), (x + 264, y + 418)
+    fb.polygon([(n0[0] + 5, n0[1] + 6), (n1[0] + 5, n1[1] + 6), (n2[0] + 5, n2[1] + 6), (n3[0] + 5, n3[1] + 6)],
+               (10, 8, 22), alpha=0.4)
+    fb.polygon([n0, n1, n2, n3], (252, 240, 212), color2=(228, 204, 170))
+    fb.polygon_outline([n0, n1, n2, n3], (150, 110, 100), 2, closed=True, caps=False)
+
+    def note_pt(u: float, v: float) -> tuple[float, float]:
+        top_x, top_y = n0[0] + (n1[0] - n0[0]) * u, n0[1] + (n1[1] - n0[1]) * u
+        bot_x, bot_y = n3[0] + (n2[0] - n3[0]) * u, n3[1] + (n2[1] - n3[1]) * u
+        return (top_x + (bot_x - top_x) * v, top_y + (bot_y - top_y) * v)
+
+    for ri, (v, u_end) in enumerate(((0.26, 0.80), (0.44, 0.66), (0.62, 0.74))):
+        spts = []
+        for k in range(9):
+            u = 0.14 + (u_end - 0.14) * k / 8.0
+            spts.append(note_pt(u, v + 0.02 * math.sin(k * 2.0 + ri)))
+        fb.polyline(spts, (104, 66, 90), 2, alpha=0.75, caps=True)
+    # ribbon hanging off the note's top edge
+    ribbon = [note_pt(0.56, 0.0), note_pt(0.70, 0.0), note_pt(0.72, -0.26), note_pt(0.65, -0.17), note_pt(0.58, -0.27)]
+    fb.polygon(ribbon, (196, 74, 88))
+    fb.polygon_outline(ribbon, (120, 44, 62), 1, closed=True, caps=False)
+    fb.polygon(_hex_pts(note_pt(0.63, 0.72)[0], note_pt(0.63, 0.72)[1], 8, 0), (196, 74, 88), alpha=0.9)
+
+    # --- brass key on the desk (bottom-left) ---
+    kx, ky = x + 102, y + 434
+    tx, ty = x + 216, y + 388
+    fb.line(kx, ky, tx, ty, T.INK, 13, caps=True)
+    fb.line(kx, ky, tx, ty, (198, 150, 88), 7, caps=True)
+    fb.line(kx, ky - 2, tx, ty - 2, (248, 212, 146), 2, alpha=0.8, caps=True)
+    fb.circle(kx - 8, ky + 3, 15, T.INK, 12)
+    fb.circle(kx - 8, ky + 3, 15, (198, 150, 88), 7)
+    fb.circle(kx - 8, ky + 3, 15, (248, 212, 146), 2, alpha=0.7)
+    fb.fill_circle(kx - 8, ky + 3, 6, (48, 30, 46))
+    for dx in (0, 15):
+        px, py = tx - 16 - dx, ty + 8 + dx * 0.45
+        fb.line(px, py, px - 8, py + 15, T.INK, 9, caps=False)
+        fb.line(px, py, px - 8, py + 15, (198, 150, 88), 4, caps=False)
+
+    # --- golden star-rail ticket (notched edges, perforation, star emblem) ---
+    aw, ah = w, h
+    tw_, th_ = aw * 0.25, aw * 0.125
+    tcx, tcy = x + aw * 0.27, y + ah * 0.165
+    tilt = -9.0
+
+    def tp(lx: float, ly: float) -> tuple[float, float]:
+        dx, dy = rotate_point_2d(lx, ly, tilt)
+        return (tcx + dx, tcy + dy)
+
+    notch = max(2.0, aw * 0.02)
+    hw, hh = tw_ / 2.0, th_ / 2.0
+    tpts: list[tuple[float, float]] = [tp(-hw, -hh), tp(-notch, -hh)]
+    for k in range(1, 8):                       # top notch, cut inward with midpoint-circle arc
+        a_ = math.radians(180 - 180 * k / 8.0)
+        tpts.append(tp(notch * math.cos(a_), -hh + notch * math.sin(a_)))
+    tpts.append(tp(notch, -hh))
+    tpts.append(tp(hw, -hh))
+    tpts.append(tp(hw, hh))
+    tpts.append(tp(notch, hh))
+    for k in range(1, 8):                       # bottom notch
+        a_ = math.radians(180 * k / 8.0)
+        tpts.append(tp(notch * math.cos(a_), hh - notch * math.sin(a_)))
+    tpts.append(tp(-notch, hh))
+    tpts.append(tp(-hw, hh))
+    fb.polygon([(px + 5, py + 6) for px, py in tpts], (10, 8, 22), alpha=0.42)
+    fb.polygon(tpts, (255, 216, 142), color2=(234, 174, 96))
+    fb.polygon_outline(tpts, (122, 82, 42), 2, closed=True, caps=False)
+    # perforation between main coupon and stub
+    sep_x = hw - tw_ * 0.32
+    vv = -hh + 6.0
+    while vv < hh - 6.0:
+        a_, b_ = tp(sep_x, vv), tp(sep_x, min(hh - 6.0, vv + 4.5))
+        fb.line(a_[0], a_[1], b_[0], b_[1], (140, 98, 50), 2, alpha=0.9, caps=False)
+        vv += 8.0
+    # main coupon: four-point star emblem + two short text bars
+    sx0, sy0 = tp(-hw * 0.44, -2.0)
+    star_pts = []
+    for k in range(8):
+        rad = 9.0 if k % 2 == 0 else 3.4
+        dx, dy = rotate_point_2d(rad, 0, tilt + k * 45.0)
+        star_pts.append((sx0 + dx, sy0 + dy))
+    fb.polygon(star_pts, (124, 84, 44), alpha=0.92)
+    for k in range(2):
+        a_, b_ = tp(-hw * 0.18, -5.0 + k * 9.0), tp(-hw * 0.18 + tw_ * (0.22 if k == 0 else 0.15), -5.0 + k * 9.0)
+        fb.line(a_[0], a_[1], b_[0], b_[1], (140, 98, 50), 2, alpha=0.82, caps=False)
+    # stub: three thin barcode bars
+    for k in range(3):
+        yy = -hh * 0.42 + k * 8.0
+        a_, b_ = tp(hw - tw_ * 0.25, yy), tp(hw - tw_ * 0.09, yy)
+        fb.line(a_[0], a_[1], b_[0], b_[1], (122, 84, 42), 2, alpha=0.88, caps=False)
+
+    # dust motes in the lamplight
     for _ in range(16):
         mx = lx - 150 + rng.random() * 190
         my = ly - 40 + rng.random() * 150
         fb.fill_circle(mx, my, 1 if rng.random() < 0.7 else 2, (255, 232, 190), rng.uniform(0.3, 0.75))
 
 
-def _art_door(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+def _art_cabin(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+    """Prologue 3: the quiet observation cabin — star-sea window on the left, a
+    wiped-clean console with a steaming cup, and the dormant hex door ahead."""
     rng = random.Random(303)
-    _vgrad(fb, x, y, w, h, (78, 50, 84), (34, 24, 54))
-    # masonry courses
-    for k in range(12):
-        by = y + 26 + k * 38
-        fb.line(x + 4, by, x + w - 4, by, (40, 26, 60), 1, alpha=0.28, caps=False)
-        for j in range(5):
-            bx = x + ((j * 96 + (k % 2) * 48) % (w - 20)) + 10
-            fb.line(bx, by, bx, by + 38, (40, 26, 60), 1, alpha=0.18, caps=False)
-    floor_y = y + h - 96
-    _vgrad(fb, x, floor_y, w, y + h - floor_y, (48, 30, 58), (24, 17, 40))
-    fb.line(x, floor_y, x + w, floor_y, (18, 13, 36), 3, caps=False)
-    # light shaft from the left
-    fb.polygon([(x, y + 30), (x + w * 0.20, y + 30), (x + w * 0.54, floor_y), (x + w * 0.30, floor_y)], T.CREAM_LIGHT, alpha=0.07)
-    fb.polygon([(x, y + 30), (x + w * 0.10, y + 30), (x + w * 0.40, floor_y), (x + w * 0.30, floor_y)], T.CREAM_LIGHT, alpha=0.05)
-    # dormant hex door
-    cx, cy = x + w * 0.55, y + 206
-    fb.glow(cx, cy, 150, (30, 96, 120), 0.20, 4)
-    for r, fill, outline, ow in ((152, (42, 30, 66), T.INK, 4), (134, (26, 44, 72), T.INK, 3), (112, (16, 36, 58), T.INK, 2)):
+    _vgrad(fb, x, y, w, h, (40, 32, 80), (20, 18, 48))
+    # panelled wall seams
+    for k in range(9):
+        by = y + 24 + k * 46
+        fb.line(x + 4, by, x + w - 4, by, (26, 22, 58), 1, alpha=0.30, caps=False)
+    for j in range(6):
+        bx = x + 20 + j * 82
+        fb.line(bx, y + 10, bx, y + h - 96, (26, 22, 58), 1, alpha=0.20, caps=False)
+    floor_y = y + h - 86
+    _vgrad(fb, x, floor_y, w, y + h - floor_y, (48, 34, 66), (22, 18, 42))
+    fb.line(x, floor_y, x + w, floor_y, (18, 14, 38), 3, caps=False)
+
+    # --- star-sea window (left) ---
+    wx, wy, ww, wh = x + 18, y + 34, w * 0.38, h * 0.50
+    fb.fill_rect(wx - 6, wy - 6, ww + 12, wh + 12, (58, 38, 62))
+    fb.fill_rect(wx - 6, wy - 6, ww + 12, 3, (214, 160, 112))
+    fb.fill_rect(wx - 8, wy + wh + 6, ww + 16, 10, (80, 52, 64))
+    _vgrad(fb, wx, wy, ww, wh, (12, 13, 48), (58, 42, 112))
+    for _ in range(30):
+        sx = wx + 4 + rng.random() * (ww - 8)
+        sy = wy + 4 + rng.random() * (wh - 8)
+        fb.fill_circle(sx, sy, 1 if rng.random() < 0.8 else 2, (255, 244, 224), rng.uniform(0.4, 0.95))
+    _trail(fb, wx + 6, wx + ww - 6, lambda u: wy + wh * (0.62 - 0.32 * u + 0.24 * u * u), (120, 232, 240), 2, 0.42)
+    _trail(fb, wx + 6, wx + ww - 6, lambda u: wy + wh * (0.80 - 0.30 * u + 0.22 * u * u), (255, 236, 200), 2, 0.34)
+    _trail(fb, wx + 6, wx + ww - 6, lambda u: wy + wh * (0.40 - 0.20 * u + 0.18 * u * u), (150, 200, 255), 2, 0.28)
+    px_, py_ = wx + ww * 0.72, wy + wh * 0.26
+    fb.fill_circle(px_, py_, 9, (86, 104, 190))
+    fb.ellipse(px_, py_, 16, 5, (224, 220, 255), 2, alpha=0.55)
+    mx_ = wx + ww * 0.5
+    fb.fill_rect(mx_ - 2, wy, 4, wh, (58, 38, 64))
+    fb.fill_rect(wx, wy + wh * 0.52 - 2, ww, 4, (58, 38, 64))
+    fb.polygon_outline([(wx, wy), (wx + ww, wy), (wx + ww, wy + wh), (wx, wy + wh)], (24, 16, 40), 2, closed=True, caps=False)
+
+    # cool starlight shaft spilling from the window onto the floor
+    fb.polygon([(wx + ww * 0.18, wy + wh), (wx + ww * 0.86, wy + wh), (x + w * 0.56, floor_y + 20), (x + w * 0.28, floor_y + 20)],
+               (176, 214, 255), alpha=0.065)
+    fb.polygon([(wx + ww * 0.30, wy + wh), (wx + ww * 0.62, wy + wh), (x + w * 0.44, floor_y + 20), (x + w * 0.34, floor_y + 20)],
+               (214, 232, 255), alpha=0.05)
+
+    # --- console desk with a steaming cup (bottom-left) ---
+    dx0, dy0, dw, dh = x + 20, floor_y - 62, 150, 62
+    fb.fill_rect(dx0, dy0, dw, dh, (58, 38, 62))
+    fb.fill_rect(dx0, dy0, dw, 5, (214, 160, 112))
+    fb.fill_rect(dx0, dy0 + 5, dw, 2, (36, 24, 46))
+    for k, col in enumerate((T.CYAN, T.AMBER, T.GREEN, T.CYAN_BRIGHT)):
+        fb.glow(dx0 + 18 + k * 16, dy0 + 24, 8, col, 0.5, 2)
+        fb.fill_circle(dx0 + 18 + k * 16, dy0 + 24, 3, col)
+    # tiny cup on the console
+    ccx, ccy = dx0 + 104, dy0 - 2
+    fb.polygon([(ccx - 11, ccy - 18), (ccx + 11, ccy - 18), (ccx + 8, ccy), (ccx - 8, ccy)], (252, 248, 240))
+    fb.polygon_outline([(ccx - 11, ccy - 18), (ccx + 11, ccy - 18), (ccx + 8, ccy), (ccx - 8, ccy)], (58, 42, 56), 1, closed=True, caps=False)
+    fb.circle(ccx + 12, ccy - 9, 5, (244, 240, 232), 2)
+    for k, ph in enumerate((0.0, 1.8)):
+        pts = []
+        for i in range(7):
+            u = i / 6.0
+            pts.append((ccx - 3 + k * 6 + 4 * math.sin(u * 4.6 + ph) * (0.3 + 0.7 * u), ccy - 20 - u * 26))
+        fb.polyline(pts, (255, 236, 208), 2, alpha=0.55, caps=True)
+
+    # --- dormant hex door (center-right) ---
+    cx, cy = x + w * 0.72, y + 206
+    fb.glow(cx, cy, 130, (30, 96, 120), 0.22, 4)
+    for r, fill, outline, ow in ((126, (42, 30, 66), T.INK, 4), (110, (26, 44, 72), T.INK, 3), (92, (16, 36, 58), T.INK, 2)):
         fb.polygon(_hex_pts(cx, cy, r), fill)
         fb.polygon_outline(_hex_pts(cx, cy, r), outline, ow, closed=True, caps=False)
-    for r, col, lw in ((92, (34, 108, 132), 2), (72, (30, 94, 118), 2), (50, (44, 132, 152), 2)):
+    for r, col, lw in ((76, (34, 108, 132), 2), (58, (30, 94, 118), 2), (40, (44, 132, 152), 2)):
         fb.polygon_outline(_hex_pts(cx, cy, r), col, lw, closed=True, caps=False)
     for k in range(6):
         ang = math.radians(-90 + 60 * k)
-        bx, by = cx + 143 * math.cos(ang), cy + 143 * math.sin(ang)
-        fb.fill_circle(bx, by, 6, (230, 196, 160))
-        fb.circle(bx, by, 6, T.INK, 2)
-        dx, dy = cx + 122 * math.cos(ang + 0.52), cy + 122 * math.sin(ang + 0.52)
-        fb.fill_circle(dx, dy, 3, (54, 140, 160))
-    fb.glow(cx, cy, 34, (40, 130, 150), 0.35, 3)
-    fb.fill_circle(cx, cy, 6, (64, 160, 180))
+        bx, by = cx + 118 * math.cos(ang), cy + 118 * math.sin(ang)
+        fb.fill_circle(bx, by, 5, (230, 196, 160))
+        fb.circle(bx, by, 5, T.INK, 2)
+    fb.glow(cx, cy, 28, (40, 130, 150), 0.35, 3)
+    fb.fill_circle(cx, cy, 5, (64, 160, 180))
     fb.fill_circle(cx, cy, 2, (210, 250, 250))
     # faint reflection on the floor
-    refl = [(cx + 120 * math.cos(math.radians(a)), floor_y + 26 + 16 * math.sin(math.radians(a))) for a in range(0, 360, 20)]
+    refl = [(cx + 100 * math.cos(math.radians(a)), floor_y + 26 + 14 * math.sin(math.radians(a))) for a in range(0, 360, 20)]
     fb.polygon(refl, (54, 150, 170), alpha=0.12)
+
     # the visitor standing before the door
-    fx, fy = x + w * 0.34, floor_y + 34
-    _figure(fb, fx, fy, 136, body=(20, 15, 36), rim=(255, 204, 144), rim_side=-1)
-    # drifting dust in the shaft
+    fx, fy = x + w * 0.42, floor_y + 34
+    _figure(fb, fx, fy, 140, body=(20, 15, 36), rim=(255, 204, 144), rim_side=1)
+    # drifting stardust
     for _ in range(18):
-        mx = x + 20 + rng.random() * w * 0.40
+        mx = x + 24 + rng.random() * w * 0.44
         my = y + 60 + rng.random() * (h - 190)
-        fb.fill_circle(mx, my, 1 if rng.random() < 0.75 else 2, (255, 232, 196), rng.uniform(0.25, 0.7))
+        fb.fill_circle(mx, my, 1 if rng.random() < 0.75 else 2, (226, 236, 255), rng.uniform(0.25, 0.65))
 
 
 def _art_seals(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
@@ -400,7 +592,7 @@ def _art_seals(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
         fb.line(gx, y, gx, y + h, (28, 44, 82), 1, alpha=0.55, caps=False)
     for gy in range(int(y) + 10, int(y + h), 28):
         fb.line(x, gy, x + w, gy, (28, 44, 82), 1, alpha=0.55, caps=False)
-    # ---- left: core ----
+    # ---- left: engine core ----
     c1x, c1y = x + w * 0.26, y + 168
     fb.glow(c1x, c1y, 104, T.AMBER, 0.22, 4)
     fb.glow(c1x, c1y, 70, T.CYAN, 0.14, 3)
@@ -423,13 +615,13 @@ def _art_seals(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
                 dx + 19 * math.sin(ang), dy - 19 * math.cos(ang), T.AMBER, 4, caps=False)
         fb.line(dx, dy, dx + 12 * math.sin(ang), dy - 12 * math.cos(ang), T.GREEN, 3, caps=True)
         fb.fill_circle(dx, dy, 3, T.CREAM_LIGHT)
-    draw_text(fb, c1x, y + 340, "校准核心", T.CREAM, scale=2, align="center")
+    draw_text(fb, c1x, y + 340, "校准引擎", T.CREAM, scale=2, align="center")
     fb.fill_circle(c1x - 62, y + 350, 3, T.AMBER)
     fb.fill_circle(c1x + 62, y + 350, 3, T.AMBER)
     # ---- divider ----
-    fb.line(x + w * 0.5, y + 34, x + w * 0.5, y + h - 78, (54, 76, 120), 1, alpha=0.8, caps=False)
+    fb.line(x + w * 0.5, y + 34, x + w * 0.5, y + h - 118, (54, 76, 120), 1, alpha=0.8, caps=False)
     draw_diamond(fb, x + w * 0.5, y + 28, 5, fill=T.AMBER)
-    # ---- right: light relay ----
+    # ---- right: star-trail beacon ----
     cell = 23
     gx0, gy0 = x + w * 0.75 - 3 * cell, y + 118
     gw, gh = 6 * cell, 5 * cell
@@ -464,60 +656,85 @@ def _art_seals(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
     fb.circle(rx, ry, 8, T.INK, 2)
     fb.fill_circle(rx, ry, 3, T.WHITE)
     c2x = x + w * 0.75
-    draw_text(fb, c2x, y + 340, "引光入器", T.CREAM, scale=2, align="center")
+    draw_text(fb, c2x, y + 340, "铺设信标", T.CREAM, scale=2, align="center")
     fb.fill_circle(c2x - 62, y + 350, 3, T.CYAN)
     fb.fill_circle(c2x + 62, y + 350, 3, T.CYAN)
+    # ---- bottom: prism filter pillar ----
+    pcx, pcy = x + w * 0.5, y + 394
+    fb.fill_rect(pcx - 34, pcy - 12, 68, 7, (96, 58, 98))
+    fb.fill_rect(pcx - 22, pcy - 5, 44, 34, (226, 134, 112))
+    fb.fill_rect(pcx - 22, pcy - 5, 14, 34, (244, 168, 138))
+    for k, col in enumerate((T.CYAN, T.AMBER, T.CREAM_LIGHT)):
+        ry_ = pcy + 2 + k * 9
+        fb.line(pcx - 22, ry_, pcx + 22, ry_, col, 4, caps=False)
+    fb.fill_rect(pcx - 30, pcy + 29, 60, 8, (96, 58, 98))
+    fb.polygon_outline([(pcx - 22, pcy - 5), (pcx + 22, pcy - 5), (pcx + 22, pcy + 29), (pcx - 22, pcy + 29)],
+                       T.INK, 2, closed=True, caps=False)
+    draw_text(fb, pcx, y + 448, "调准滤镜", T.CREAM, scale=2, align="center")
+    fb.fill_circle(pcx - 62, y + 458, 3, T.CREAM_LIGHT)
+    fb.fill_circle(pcx + 62, y + 458, 3, T.CREAM_LIGHT)
     # corner ornaments
     for ox, oy in ((x + 22, y + 22), (x + w - 22, y + 22), (x + 22, y + h - 22), (x + w - 22, y + h - 22)):
         draw_diamond(fb, ox, oy, 4, fill=(72, 94, 138))
 
 
 def _art_gate(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+    """Ending 1: the gate wakes — warm light spills out of the hex door while
+    star trails sweep past behind it."""
     rng = random.Random(404)
-    _vgrad(fb, x, y, w, h, (12, 12, 36), (16, 34, 60))
+    _vgrad(fb, x, y, w, h, (10, 10, 36), (22, 28, 68))
+    _stars(fb, rng, x + 8, y + 8, w - 16, h * 0.72, 44, col=(255, 244, 224), rmax=2)
+    for col, base, amp, alpha in (((120, 232, 240), 0.30, 0.16, 0.30), ((255, 226, 170), 0.44, 0.14, 0.28),
+                                  ((170, 200, 255), 0.18, 0.12, 0.22)):
+        _trail(fb, x - 8, x + w + 8, lambda u, b=base, a=amp: y + h * (b - 0.20 * u + a * u * u + 0.05 * math.sin(u * 5.2)),
+               col, 2, alpha)
+
     cx, cy = x + w * 0.52, y + 214
-    fb.glow(cx, cy, 200, T.CYAN, 0.34, 6)
+    fb.glow(cx, cy, 210, T.CYAN, 0.32, 6)
+    fb.glow(cx, cy, 168, (255, 196, 120), 0.22, 5)
     # rays
     for k in range(18):
         ang = math.radians(k * 20 + 7)
         r0 = 150
         r1 = 172 + (10 if k % 2 == 0 else 0)
+        ray_col = (255, 220, 160) if k % 2 == 0 else T.CYAN
         fb.line(cx + r0 * math.cos(ang), cy + r0 * math.sin(ang), cx + r1 * math.cos(ang), cy + r1 * math.sin(ang),
-                T.CYAN, 2, alpha=0.28, caps=False)
-    # glowing hex core: stepped gradient
+                ray_col, 2, alpha=0.30, caps=False)
+    # glowing hex core: stepped gradient, cool rim to warm white heart
     steps = 9
     for i in range(steps):
         f = i / (steps - 1)
         r = 140 * (1.0 - 0.80 * f)
-        col = lerp_color((18, 84, 124), (250, 255, 255), f ** 0.85)
+        col = lerp_color((18, 84, 124), (255, 246, 224), f ** 0.85)
         fb.polygon(_hex_pts(cx, cy, r), col)
     fb.polygon_outline(_hex_pts(cx, cy, 150, 8), T.CYAN_BRIGHT, 2, closed=True, caps=False)
     fb.polygon_outline(_hex_pts(cx, cy, 128, -10), T.CYAN, 2, closed=True, caps=False)
     fb.polygon_outline(_hex_pts(cx, cy, 152, 0), T.INK, 3, closed=True, caps=False)
-    for rr, rot, col, lw in ((98, 20, T.WHITE, 2), (70, -30, T.CYAN_BRIGHT, 2)):
+    for rr, rot, col, lw in ((98, 20, T.WHITE, 2), (70, -30, T.AMBER_BRIGHT, 2)):
         pts = [(cx + rr * math.cos(math.radians(rot + 90 * k)), cy + rr * math.sin(math.radians(rot + 90 * k))) for k in range(4)]
         fb.polygon_outline(pts, col, lw, closed=True, caps=False)
     for k in range(26):
         f = rng.random()
         ang = rng.random() * 6.283
         rr = 24 + f * 112
-        fb.fill_circle(cx + rr * math.cos(ang), cy + rr * math.sin(ang), 1 + int(2 * f), lerp_color(T.CYAN_BRIGHT, T.WHITE, f), 0.85)
+        fb.fill_circle(cx + rr * math.cos(ang), cy + rr * math.sin(ang), 1 + int(2 * f),
+                       lerp_color(T.CYAN_BRIGHT, T.AMBER_BRIGHT, f), 0.85)
     fb.glow(cx, cy, 44, T.WHITE, 0.6, 3)
     fb.fill_circle(cx, cy, 15, T.WHITE)
-    # floor + reflection
+    # floor + warm reflection
     floor_y = y + h - 84
     _vgrad(fb, x, floor_y, w, y + h - floor_y, (14, 16, 40), (8, 8, 22))
     fb.line(x, floor_y, x + w, floor_y, (16, 30, 54), 2, caps=False)
-    for rr, ry_, al in ((150, 22, 0.20), (96, 14, 0.24)):
+    for rr, ry_, al, col in ((150, 22, 0.20, (255, 214, 150)), (96, 14, 0.24, (70, 206, 220))):
         pts = [(cx + rr * math.cos(math.radians(a)), floor_y + 24 + ry_ * math.sin(math.radians(a))) for a in range(0, 360, 20)]
-        fb.polygon(pts, (70, 206, 220), alpha=al)
+        fb.polygon(pts, col, alpha=al)
     # figure walking into the light
-    _figure(fb, cx - 16, floor_y + 16, 122, body=(18, 15, 38), rim=T.CYAN_BRIGHT, rim_side=1)
+    _figure(fb, cx - 16, floor_y + 16, 122, body=(18, 15, 38), rim=T.AMBER_BRIGHT, rim_side=1)
 
 
 def _art_inscription(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
-    _vgrad(fb, x, y, w, h, (60, 42, 72), (26, 20, 44))
-    # stone door frame: two posts, a lintel and a recessed panel
+    _vgrad(fb, x, y, w, h, (48, 38, 78), (22, 18, 46))
+    # metal door frame: two posts, a lintel and a recessed panel
     for px0 in (x + 26, x + w - 66):
         fb.fill_rect(px0, y, 40, h, (46, 33, 64))
         fb.fill_rect(px0 + 4, y, 4, h, (84, 62, 96))
@@ -528,22 +745,39 @@ def _art_inscription(fb: Framebuffer, x: float, y: float, w: float, h: float) ->
     fb.line(x + 26, y + 64, x + w - 26, y + 64, (22, 15, 38), 3, caps=False)
     fb.line(x + 26, y + 22, x + w - 26, y + 22, (96, 72, 108), 2, caps=False)
     px0, px1 = x + 68, x + w - 68
-    _vgrad(fb, px0, y + 66, px1 - px0, h - 156, (34, 27, 56), (20, 16, 38))
+    _vgrad(fb, px0, y + 66, px1 - px0, h - 156, (30, 26, 60), (18, 15, 40))
     # warm light grazing from the left
     fb.glow(x + 30, y + 90, 190, (255, 186, 110), 0.24, 5)
-    # carved words: a dark cut + the lit face, like engraving
+    # marks left by nameless travellers: two faint rows of scratched initials /
+    # voyage number flanked by four-point star marks (no modern names, pure ASCII)
     cx = x + w * 0.5
-    l1 = "“外公，我长大了也要当守灯人。”"
-    l2 = "“不用当守灯人。只要记得，替我把灯留着。”"
-    draw_text(fb, cx + 2, y + 158 + 2, l1, (12, 10, 26), scale=2, align="center", alpha=0.9)
-    draw_text(fb, cx, y + 158, l1, (246, 228, 200), scale=2, align="center")
-    draw_text(fb, cx + 2, y + 206 + 2, l2, (12, 10, 26), scale=2, align="center", alpha=0.9)
-    draw_text(fb, cx, y + 206, l2, T.AMBER_BRIGHT, scale=2, align="center")
+
+    def _spark(sx_: float, sy_: float, r_: float) -> None:
+        pts = []
+        for k in range(8):
+            rad = r_ if k % 2 == 0 else r_ * 0.34
+            ang = math.radians(k * 45.0)
+            pts.append((sx_ + rad * math.cos(ang), sy_ + rad * math.sin(ang)))
+        fb.polygon(pts, (176, 150, 160), alpha=0.86)
+
+    for k, txt in enumerate(("TO THE STARS", "A.V.   M.R.   EXP-04")):
+        ty_ = y + 108 + k * 24
+        draw_text(fb, cx + 1, ty_ + 1, txt, (12, 10, 26), scale=2, align="center", alpha=0.8)
+        draw_text(fb, cx, ty_, txt, (176, 150, 160), scale=2, align="center", alpha=0.92)
+    for sx_ in (cx - 92, cx + 92):
+        _spark(sx_, y + 115, 8.5)
+    # carved words: a dark cut + the lit face, like engraving
+    l1 = "“别怕走错路。只要还在向前，"
+    l2 = "每一步都在画新的星图。”"
+    draw_text(fb, cx + 2, y + 172 + 2, l1, (12, 10, 26), scale=2, align="center", alpha=0.9)
+    draw_text(fb, cx, y + 172, l1, (246, 228, 200), scale=2, align="center")
+    draw_text(fb, cx + 2, y + 216 + 2, l2, (12, 10, 26), scale=2, align="center", alpha=0.9)
+    draw_text(fb, cx, y + 216, l2, T.AMBER_BRIGHT, scale=2, align="center")
     # carved ornaments under the words
     for k in (-1, 0, 1):
-        draw_diamond(fb, cx + k * 26, y + 268, 6 if k == 0 else 4, fill=T.AMBER if k == 0 else (150, 110, 92), border=T.INK, width=1)
-    fb.line(cx - 96, y + 268, cx - 22, y + 268, (150, 110, 92), 1, alpha=0.6, caps=False)
-    fb.line(cx + 22, y + 268, cx + 96, y + 268, (150, 110, 92), 1, alpha=0.6, caps=False)
+        draw_diamond(fb, cx + k * 26, y + 274, 6 if k == 0 else 4, fill=T.AMBER if k == 0 else (150, 110, 92), border=T.INK, width=1)
+    fb.line(cx - 96, y + 274, cx - 22, y + 274, (150, 110, 92), 1, alpha=0.6, caps=False)
+    fb.line(cx + 22, y + 274, cx + 96, y + 274, (150, 110, 92), 1, alpha=0.6, caps=False)
     # ledge + a small brass lamp on it
     ly = y + h - 90
     _vgrad(fb, x, ly, w, y + h - ly, (58, 40, 64), (30, 22, 44))
@@ -563,63 +797,102 @@ def _art_inscription(fb: Framebuffer, x: float, y: float, w: float, h: float) ->
         fb.fill_circle(mx, my, 1 if rng.random() < 0.7 else 2, (255, 230, 190), rng.uniform(0.2, 0.6))
 
 
-def _art_dawn(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+def _art_starfield(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
+    """Ending 3: stepping across the threshold into a silver star sea, the
+    traveller (with backpack) walking toward a glowing hex gate."""
     rng = random.Random(606)
-    horizon = y + h * 0.58
-    # One continuous sky gradient (no two-band colour break)
-    _vgrad(fb, x, y, w, horizon - y, (40, 42, 98), (255, 218, 156))
-    _stars(fb, rng, x + 8, y + 6, w - 16, 70, 14, col=(255, 244, 224), rmax=1)
-    sun_x = x + w * 0.40
-    fb.glow(sun_x, horizon - 6, 130, (255, 214, 150), 0.55, 5)
-    for k in range(12):
-        ang = math.radians(180 + k * 15)
-        r0, r1 = 44, 70 + (16 if k % 2 == 0 else 0)
-        fb.line(sun_x + r0 * math.cos(ang), horizon - 8 + r0 * math.sin(ang),
-                sun_x + r1 * math.cos(ang), horizon - 8 + r1 * math.sin(ang), (255, 234, 190), 2, alpha=0.22, caps=False)
-    fb.fill_circle(sun_x, horizon - 12, 36, (255, 234, 184))
-    fb.fill_circle(sun_x, horizon - 12, 27, (255, 250, 232))
-    # sea
-    _vgrad(fb, x, horizon, w, y + h - horizon, (246, 190, 150), (62, 54, 108))
-    for k in range(9):
-        gy = horizon + 8 + k * 17
-        gw = 26 + k * 10
-        fb.line(sun_x - gw, gy, sun_x + gw, gy, (255, 238, 200), 2, alpha=max(0.08, 0.55 - k * 0.055), caps=False)
-    for k in range(8):
-        wy = horizon + 20 + k * 22
-        wx = x + 24 + ((k * 61) % 170)
-        fb.line(wx, wy, wx + 40, wy, (255, 224, 196), 1, alpha=0.22, caps=False)
-    # cliff with a level summit on the right so the lighthouse stands fully on ground
-    plat = horizon - 24
-    cliff = [
-        (x + w * 0.56, horizon + 34), (x + w * 0.64, plat), (x + w, plat),
-        (x + w, y + h), (x + w * 0.50, y + h),
-    ]
-    fb.polygon(cliff, (30, 24, 54))
-    fb.line(x + w * 0.56, horizon + 34, x + w * 0.64, plat, (255, 196, 140), 2, alpha=0.55, caps=False)
-    fb.line(x + w * 0.64, plat, x + w, plat, (255, 196, 140), 2, alpha=0.35, caps=False)
-    # stone terrace slab + lighthouse centered on the flat summit
-    lx = x + w * 0.80
-    fb.fill_rect(lx - 46, plat - 6, 92, 6, (36, 28, 62))
-    fb.line(lx - 46, plat - 6, lx + 46, plat - 6, (255, 200, 150), 2, alpha=0.4, caps=False)
-    _lighthouse(fb, lx, plat - 6, 146, lit=True, beam_left=True, beam_scale=1.45)
-    # foreground hill with the traveller walking toward the sun
-    hill = [(x, y + h - 34), (x + w * 0.30, y + h - 74), (x + w * 0.58, y + h - 36), (x + w * 0.64, y + h), (x, y + h)]
-    fb.polygon(hill, (18, 15, 40))
-    fb.line(x + 4, y + h - 34, x + w * 0.30, y + h - 74, (255, 190, 130), 2, alpha=0.5, caps=False)
-    _figure(fb, x + w * 0.30, y + h - 70, 92, body=(22, 17, 42), rim=(255, 214, 160), rim_side=1)
-    _birds(fb, x + w * 0.20, y + h * 0.24, 8, col=(52, 38, 74))
-    _birds(fb, x + w * 0.27, y + h * 0.19, 6, col=(52, 38, 74))
-    _birds(fb, x + w * 0.62, y + h * 0.30, 7, col=(52, 38, 74))
+    _vgrad(fb, x, y, w, h, (8, 10, 34), (28, 34, 86))
+    _stars(fb, rng, x + 6, y + 6, w - 12, h * 0.78, 72, col=(255, 248, 232), rmax=2)
+    _stars(fb, rng, x + 6, y + 6, w - 12, h * 0.78, 26, col=(150, 224, 245), rmax=2)
+    for col, base, rise, alpha in (((120, 232, 240), 0.30, 0.24, 0.34), ((255, 236, 200), 0.44, 0.22, 0.28),
+                                   ((170, 200, 255), 0.18, 0.16, 0.22), ((255, 200, 140), 0.56, 0.18, 0.20)):
+        _trail(fb, x - 10, x + w + 10, lambda u, b=base, r=rise: y + h * (b - r * u + 0.16 * u * u), col, 2, alpha)
+
+    # distant mini train gliding along a star trail (wedge nose + 3 cars, warm windows)
+    aw = w
+    car_w, car_h = aw * 0.035, aw * 0.018
+    gap = max(1.0, aw * 0.004)
+    win_sz = max(1.0, aw * 0.004)
+    tx0, ty0 = x + aw * 0.15, y + h * 0.175
+    heading = -10.0
+
+    def tpt(lx: float, ly: float) -> tuple[float, float]:
+        dx, dy = rotate_point_2d(lx, ly, heading)
+        return (tx0 + dx, ty0 + dy)
+
+    # fading arc of starlight dragged behind the last car
+    for k in range(6):
+        f0, f1 = k / 6.0, (k + 1) / 6.0
+        p0_ = tpt(-aw * 0.11 * f0, aw * 0.012 * f0 * f0)
+        p1_ = tpt(-aw * 0.11 * f1, aw * 0.012 * f1 * f1)
+        fb.line(p0_[0], p0_[1], p1_[0], p1_[1], lerp_color((120, 210, 230), (56, 48, 104), f1), 2,
+                alpha=0.42 * (1.0 - f1), caps=True)
+    x_cur = 0.0
+    for _k in range(3):
+        x0c, x1c = x_cur, x_cur + car_w
+        car = [tpt(x0c, -car_h / 2), tpt(x1c, -car_h / 2), tpt(x1c, car_h / 2), tpt(x0c, car_h / 2)]
+        fb.polygon(car, (30, 34, 68), alpha=0.88)
+        fb.polygon_outline(car, (112, 190, 206), 1, closed=True, caps=False, alpha=0.78)
+        wcx = (x0c + x1c) / 2.0
+        for ddy in (-car_h * 0.17, car_h * 0.17):
+            wx_, wy_ = tpt(wcx, ddy)
+            fb.fill_rect(wx_ - win_sz / 2.0, wy_ - win_sz / 2.0, win_sz, win_sz, T.CREAM_LIGHT, alpha=0.95)
+        x_cur = x1c + gap
+    nose = [tpt(x_cur, -car_h * 0.62), tpt(x_cur + car_w * 1.25, 0.0), tpt(x_cur, car_h * 0.62)]
+    fb.polygon(nose, (42, 46, 84), alpha=0.92)
+    fb.polygon_outline(nose, (255, 206, 130), 1, closed=True, caps=False, alpha=0.82)
+    hw_, hh_ = tpt(x_cur + car_w * 0.42, 0.0)
+    fb.fill_rect(hw_ - win_sz / 2.0, hh_ - win_sz / 2.0, win_sz, win_sz, T.AMBER_BRIGHT, alpha=0.95)
+    tipx, tipy = tpt(x_cur + car_w * 1.25, 0.0)
+    for spread, al in ((0.58, 0.14), (0.30, 0.16)):
+        c1 = tpt(x_cur + car_w * 1.25 + aw * 0.12, -car_h * spread)
+        c2 = tpt(x_cur + car_w * 1.25 + aw * 0.12, car_h * spread)
+        fb.polygon([(tipx, tipy), c1, c2], (255, 236, 190), alpha=al)
+
+    # luminous hex gate on the right
+    cx, cy = x + w * 0.66, y + 206
+    fb.glow(cx, cy, 190, (255, 214, 150), 0.30, 6)
+    fb.glow(cx, cy, 150, T.CYAN, 0.30, 5)
+    for k in range(16):
+        ang = math.radians(k * 22.5 + 8)
+        r0, r1 = 118, 138 + (10 if k % 2 == 0 else 0)
+        fb.line(cx + r0 * math.cos(ang), cy + r0 * math.sin(ang), cx + r1 * math.cos(ang), cy + r1 * math.sin(ang),
+                (255, 226, 170) if k % 2 == 0 else T.CYAN, 2, alpha=0.30, caps=False)
+    steps = 8
+    for i in range(steps):
+        f = i / (steps - 1)
+        r = 112 * (1.0 - 0.80 * f)
+        col = lerp_color((36, 96, 140), (255, 250, 236), f ** 0.85)
+        fb.polygon(_hex_pts(cx, cy, r), col)
+    fb.polygon_outline(_hex_pts(cx, cy, 122), (255, 236, 190), 2, closed=True, caps=False)
+    fb.polygon_outline(_hex_pts(cx, cy, 104, -8), T.CYAN, 2, closed=True, caps=False)
+    fb.polygon_outline(_hex_pts(cx, cy, 124, 0), T.INK, 3, closed=True, caps=False)
+    fb.glow(cx, cy, 40, T.WHITE, 0.55, 3)
+    fb.fill_circle(cx, cy, 13, T.WHITE)
+    # deck / threshold at the bottom
+    floor_y = y + h - 82
+    _vgrad(fb, x, floor_y, w, y + h - floor_y, (24, 22, 58), (10, 10, 28))
+    fb.line(x, floor_y, x + w, floor_y, (92, 100, 160), 2, alpha=0.6, caps=False)
+    for rr, ry_, al, col in ((128, 20, 0.22, (255, 214, 150)), (86, 13, 0.24, (120, 226, 240))):
+        pts = [(cx + rr * math.cos(math.radians(a)), floor_y + 26 + ry_ * math.sin(math.radians(a))) for a in range(0, 360, 20)]
+        fb.polygon(pts, col, alpha=al)
+    # traveller with a backpack walking toward the gate
+    fx, fy = x + w * 0.26, floor_y + 24
+    _figure(fb, fx, fy, 126, body=(16, 15, 40), rim=(255, 220, 160), rim_side=1)
+    pack = [(fx - 26, fy - 90), (fx - 12, fy - 94), (fx - 10, fy - 52), (fx - 24, fy - 48)]
+    fb.polygon(pack, (58, 48, 84))
+    fb.polygon_outline(pack, (255, 214, 150), 1, closed=True, caps=False, alpha=0.7)
+    fb.line(fx - 24, fy - 86, fx - 12, fy - 90, (255, 220, 160), 2, caps=False)
 
 
 _ART = {
-    "lighthouse": _art_lighthouse,
-    "letter": _art_letter,
-    "door": _art_door,
+    "window": _art_window,
+    "chart": _art_chart,
+    "cabin": _art_cabin,
     "seals": _art_seals,
     "gate": _art_gate,
     "inscription": _art_inscription,
-    "dawn": _art_dawn,
+    "starfield": _art_starfield,
 }
 
 

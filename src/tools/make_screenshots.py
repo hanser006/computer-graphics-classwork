@@ -62,7 +62,7 @@ def make_algorithm_sheet(path: str) -> None:
     draw_text(fb, 34, 18, "ALGORITHM SHEET // SOFTWARE RASTERIZER", T.CREAM_LIGHT, 2)
     draw_text(fb, 36, 46, "NO GPU PRIMITIVES: EVERY PIXEL IS WRITTEN BY HAND, THEN BLITTED BY ONE OPENGL TEXTURE",
               T.MUTED, 1)
-    draw_text(fb, 1246, 24, "PRISM VAULT", T.CYAN, 1, align="right")
+    draw_text(fb, 1246, 24, "UNFADED LIGHTCONE", T.CYAN, 1, align="right")
     draw_text(fb, 1246, 40, "CS GRAPHICS // COURSE PROJECT", T.DIM, 1, align="right")
 
     W, H = 392, 340
@@ -187,7 +187,7 @@ def make_algorithm_sheet(path: str) -> None:
     draw_text(fb, x + 220, y + 290, "LAMBERT SHADING", T.DIM, 1)
 
     fb.hline(32, 1247, 782, T.CYAN_DARK)
-    draw_text(fb, 36, 786, "PRISM VAULT // PYTHON + NUMPY SOFTWARE RASTERIZER // 1280 X 800 RGB8 FRAMEBUFFER", T.DIM, 1)
+    draw_text(fb, 36, 786, "UNFADED LIGHTCONE // PYTHON + NUMPY SOFTWARE RASTERIZER // 1280 X 800 RGB8 FRAMEBUFFER", T.DIM, 1)
     draw_text(fb, 1246, 786, "OPENGL 3.3 // ONE TEXTURED QUAD", T.CYAN_DIM, 1, align="right")
 
     fb.save(path)

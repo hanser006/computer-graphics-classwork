@@ -1,4 +1,4 @@
-"""PRISM VAULT entry point.
+"""UNFADED LIGHTCONE entry point.
 
 Usage:
     python main.py                 play the game (OpenGL 3.3 window)
@@ -47,7 +47,7 @@ def _run_gl_test(out_path: str) -> int:
     game.reset_round("playing")
     game.hint = True
     game.update(0.6)
-    view = GLView(O.W, O.H, "PRISM VAULT // GL TEST", visible=False)
+    view = GLView(O.W, O.H, "UNFADED LIGHTCONE // GL TEST", visible=False)
     print("OpenGL:", view.gl_info["version"], "|", view.gl_info["renderer"], "| GLSL", view.gl_info["glsl"])
     game.render(fb)
     view.present(fb, swap=False)
@@ -72,7 +72,7 @@ def main(argv=None) -> int:
         faulthandler.enable()
     except Exception:
         pass
-    parser = argparse.ArgumentParser(description="PRISM VAULT - isometric escape room on a software rasterizer")
+    parser = argparse.ArgumentParser(description="UNFADED LIGHTCONE - isometric observation car on a software rasterizer")
     parser.add_argument("--gl-test", nargs="?", const=os.path.join(HERE, "docs", "screenshots", "gl_live.png"),
                         metavar="PNG", help="render one frame through OpenGL, read it back and exit")
     parser.add_argument("--windowed", action="store_true", help="play in a fixed-size OpenGL window (default)")
@@ -136,7 +136,7 @@ def main(argv=None) -> int:
     state["fb"] = Framebuffer(O.W, O.H)
     view = None
     try:
-        view = GLView(O.W, O.H, "PRISM VAULT // 棱镜密室 // 手写光栅化 × OpenGL 3.3",
+        view = GLView(O.W, O.H, "UNFADED LIGHTCONE // 未烬光锥 // 手写光栅化 × OpenGL 3.3",
                       visible=True, win_size=(win_w, win_h), rebuild=rebuild)
         if args.fullscreen:
             view.toggle_fullscreen()
@@ -146,9 +146,9 @@ def main(argv=None) -> int:
         return 2
     game = Game(state["room"], display=view)
     state["game"] = game
-    print("PRISM VAULT 棱镜密室 | OpenGL", view.gl_info["version"], "|", view.gl_info["renderer"])
+    print("未烬光锥 UNFADED LIGHTCONE | OpenGL", view.gl_info["version"], "|", view.gl_info["renderer"])
     print("分辨率：", f"{win_w}x{win_h}", "| F2 切换预设分辨率 | F11 全屏切换")
-    print("操作：鼠标点击物体/按钮 | TAB 半调/蓝图 | H 提示 | F1 手册 | R 重开 | ESC 返回")
+    print("操作：鼠标点击物体/按钮 | TAB 星海/航图 | H 提示 | F1 手册 | R 重开 | ESC 返回")
     try:
         view.run(game, state["fb"])
     except Exception as exc:

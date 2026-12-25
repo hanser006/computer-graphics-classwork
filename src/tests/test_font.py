@@ -50,7 +50,7 @@ class FontTest(unittest.TestCase):
         self.assertTrue(has_glyph("，"))
         self.assertFalse(has_glyph("→→"))          # multi-char strings are not glyphs
         # four ideographs at scale 2: each advances 14 px ink + 1 px gap
-        w4 = text_width("棱镜密室", 2)
+        w4 = text_width("未烬光锥", 2)
         w1 = text_width("棱", 2)
         self.assertEqual(w1, 14)
         self.assertEqual(w4, 4 * 15 - 1)
@@ -59,8 +59,8 @@ class FontTest(unittest.TestCase):
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
         fb = Framebuffer(300, 60, (0, 0, 0))
-        end = draw_text(fb, 30, 12, "棱镜密室", (255, 255, 255), scale=2)
-        self.assertEqual(end, 30 + text_width("棱镜密室", 2))
+        end = draw_text(fb, 30, 12, "未烬光锥", (255, 255, 255), scale=2)
+        self.assertEqual(end, 30 + text_width("未烬光锥", 2))
         xs, ys = _lit_pixels(fb, (255, 255, 255))
         self.assertGreater(len(xs), 150)                   # real strokes, not a blank box
         self.assertGreaterEqual(xs.min(), 30)
@@ -83,7 +83,7 @@ class FontTest(unittest.TestCase):
     def test_center_and_right_alignment(self):
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
-        text = "以太核心"
+        text = "跃迁引擎"
         tw = text_width(text, 2)
         for align in ("center", "right"):
             fb = Framebuffer(300, 50, (0, 0, 0))
@@ -97,7 +97,7 @@ class FontTest(unittest.TestCase):
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
         fb = Framebuffer(200, 60, (0, 0, 0))
-        draw_text(fb, 20, 10, "密室", (255, 255, 255), scale=2, shadow=(90, 90, 90), shadow_off=(3, 3))
+        draw_text(fb, 20, 10, "光锥", (255, 255, 255), scale=2, shadow=(90, 90, 90), shadow_off=(3, 3))
         sx, sy = _lit_pixels(fb, (90, 90, 90))
         wx, wy = _lit_pixels(fb, (255, 255, 255))
         self.assertGreater(len(sx), 30)
@@ -109,7 +109,7 @@ class FontTest(unittest.TestCase):
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
         fb = Framebuffer(200, 50, (10, 10, 10))
-        draw_text(fb, 10, 10, "核心 A1", (200, 200, 200), scale=2, alpha=0.5)
+        draw_text(fb, 10, 10, "引擎 A1", (200, 200, 200), scale=2, alpha=0.5)
         self.assertTrue((fb.px > 10).any())
 
     def test_scale_three_and_big_title_sizes(self):
@@ -120,7 +120,7 @@ class FontTest(unittest.TestCase):
         self.assertEqual(font.cjk_pixel_size(3), 21)
         self.assertEqual(font.cjk_pixel_size(8), 56)
         fb = Framebuffer(700, 120, (0, 0, 0))
-        draw_text(fb, 20, 10, "棱镜密室", (255, 255, 255), scale=7)
+        draw_text(fb, 20, 10, "未烬光锥", (255, 255, 255), scale=7)
         xs, ys = _lit_pixels(fb, (255, 255, 255))
         self.assertGreaterEqual(ys.max() - ys.min() + 1, 40)   # big glyphs are really big
         self.assertGreater(xs.max() - xs.min() + 1, 150)
@@ -135,7 +135,7 @@ class FontTest(unittest.TestCase):
         """Every cached glyph must be (W, H, runs) with int runs inside the box."""
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
-        for ch in "棱镜柱第七层，。、；：！？“”":
+        for ch in "棱镜环跃迁引擎星海，。、；：！？“”":
             for scale in (2, 3, 5):
                 size = font.cjk_pixel_size(scale)
                 g = font._cjk_glyph(ch, size)
@@ -156,7 +156,7 @@ class FontTest(unittest.TestCase):
         from prism import story as S
         if font._load_cjk_font(14) is None:
             self.skipTest("no CJK font installed on this machine")
-        labels = ["继续", "跳过", "踏入密室", "走进清晨", "空格 / 点击 继续   ESC 跳过"]
+        labels = ["继续", "跳过", "开始校准", "驶向群星", "空格 / 点击 继续   ESC 跳过"]
         for page in (*S.INTRO_PAGES, *S.ENDING_PAGES):
             labels.extend([page.kicker, page.title, page.caption, *page.lines])
         for label in labels:
@@ -214,7 +214,7 @@ class FontTest(unittest.TestCase):
         # Scales used by draw_text / draw_button / draw_keycap literals and defaults
         label_scales = (1, 2, 3, 4, 5, 7, 8)
         fb_scales = (0.75, 1.0, 1.2, 1.5, 2.0)
-        labels = ("棱镜密室", "第七密室", "封印一以太核心", "继续", "走进清晨")
+        labels = ("未烬光锥", "观测车厢", "校准一跃迁引擎", "继续", "驶向群星")
         for ls in label_scales:
             for fs in fb_scales:
                 phys = max(1, int(round(ls * fs)))

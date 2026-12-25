@@ -132,7 +132,7 @@ def fmt_time(seconds: float) -> str:
 # HUD (live, drawn every frame while exploring)
 # ---------------------------------------------------------------------------
 def draw_hud(fb: Framebuffer, game) -> None:
-    for key, label in (("halftone", "半调"), ("blueprint", "蓝图"), ("hint", "提示")):
+    for key, label in (("halftone", "星海"), ("blueprint", "航图"), ("hint", "提示")):
         x, y, w, h = PILL_RECTS[key]
         if key == "hint":
             active = bool(game.hint)
@@ -152,8 +152,11 @@ def draw_hud(fb: Framebuffer, game) -> None:
         if key == "hint" and active:
             fb.fill_circle(x + 14, y + 17, 3, T.INK)
 
-    for key, label, rect in (("core", "核心", CHIP_CORE), ("relay", "光路", CHIP_RELAY),
-                             ("pillar", "棱镜", CHIP_PILLAR)):
+    # industrial car-number plate in the gap between the mode pills and the chips
+    draw_text(fb, 470, 30, "EXPR // OBS.DECK", (96, 122, 146), scale=2)
+
+    for key, label, rect in (("core", "引擎", CHIP_CORE), ("relay", "信标", CHIP_RELAY),
+                             ("pillar", "滤镜", CHIP_PILLAR)):
         x, y, w, h = rect
         done = bool(game.seals.get(key))
         border = T.GREEN if done else (92, 86, 132)
@@ -179,7 +182,7 @@ def draw_hud(fb: Framebuffer, game) -> None:
 
     fb.fill_rect(0, 766, W, 34, (12, 12, 26), 0.86)
     fb.line(0, 766, W, 766, (54, 56, 96), 1, caps=False)
-    mode_txt = "蓝图模式" if game.mode == "blueprint" else "半调模式"
+    mode_txt = "航图模式" if game.mode == "blueprint" else "星海模式"
     cur, _fs = _display_info(game)
     draw_text(fb, 22, 779, f"软件光栅化 // {cur[0]}X{cur[1]} // {mode_txt}", T.MUTED, scale=2)
     draw_text(fb, 640, 779, f"用时 {fmt_time(game.elapsed)}", T.CREAM, scale=2, align="center")
@@ -192,7 +195,7 @@ def draw_hud(fb: Framebuffer, game) -> None:
         x = (W - w) // 2
         y = 78
         fade = min(1.0, game.toast_t / 0.45)
-        good = any(k in text for k in ("完成", "苏醒", "同步", "接通"))
+        good = any(k in text for k in ("完成", "就绪", "全亮", "归位", "开启"))
         col = T.GREEN if good else T.CYAN
         draw_pill(fb, x, y, w, 40, fill=(18, 18, 36), alpha=0.94 * fade, border=col, border_width=2)
         draw_text(fb, 640, y + 13, text, T.WHITE, scale=2, align="center", alpha=fade)
@@ -244,6 +247,7 @@ def build_start(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.50)
     px, py, pw, ph = 180, 102, 920, 606
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=24, alpha=1.0)
+    draw_text(fb, px + 34, py + 20, "EXPR // OBS.DECK", (96, 122, 146), scale=2)
     # faint hex emblem behind the title
     for r, rot, col, lw, al in ((104, 0, (44, 104, 136), 2, 0.55), (122, 30, (38, 82, 112), 1, 0.45)):
         pts = [(640 + r * math.cos(math.radians(-90 + rot + 60 * k)), 200 + r * math.sin(math.radians(-90 + rot + 60 * k))) for k in range(6)]
@@ -252,20 +256,20 @@ def build_start(fb: Framebuffer, game) -> None:
         ang = math.radians(-90 + 60 * k)
         draw_diamond(fb, 640 + 122 * math.cos(ang), 200 + 122 * math.sin(ang), 3, fill=(60, 120, 150))
 
-    draw_text(fb, 640, 134, "第七密室", T.CYAN, scale=2, align="center")
-    draw_text(fb, 640, 174, "棱镜密室", T.CREAM_LIGHT, scale=8, align="center")
+    draw_text(fb, 640, 134, "星穹列车 · 观测车厢", T.CYAN, scale=2, align="center")
+    draw_text(fb, 640, 174, "未烬光锥", T.CREAM_LIGHT, scale=8, align="center")
     for sx, dirn in ((400, -1), (880, 1)):
         draw_diamond(fb, sx, 203, 8, fill=T.AMBER, border=T.INK, width=1)
         fb.line(sx + dirn * 22, 203, sx + dirn * 74, 203, T.CYAN_DIM, 2, caps=False)
-    draw_text(fb, 640, 248, "PRISM VAULT", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 248, "UNFADED LIGHTCONE", T.MUTED, scale=2, align="center")
     draw_divider(fb, 250, 280, 780, T.CYAN_DIM)
-    draw_text(fb, 640, 298, "集齐三道封印，唤醒传送门", T.CYAN_SOFT, scale=2, align="center")
+    draw_text(fb, 640, 298, "完成三道校准，点亮尘封的光锥", T.CYAN_SOFT, scale=2, align="center")
 
     cards = [
-        ("校准核心", _icon_core),
-        ("引导光束", _icon_relay),
-        ("校准棱镜", _icon_pillar),
-        ("开启传送门", _icon_portal),
+        ("校准引擎", _icon_core),
+        ("铺设信标", _icon_relay),
+        ("调准滤镜", _icon_pillar),
+        ("驶向群星", _icon_portal),
     ]
     card_w, gap, card_h = 196, 20, 110
     x0 = (W - (4 * card_w + 3 * gap)) // 2
@@ -278,14 +282,14 @@ def build_start(fb: Framebuffer, game) -> None:
         if i < 3:
             draw_diamond(fb, cx + card_w + gap // 2, cy + card_h // 2, 5, fill=T.AMBER)
 
-    draw_text(fb, 640, 472, "[点击] 交互   [TAB] 蓝图   [F1] 手册", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 636, "按 ENTER 或点击「推开那扇门」开始", T.DIM, scale=2, align="center")
+    draw_text(fb, 640, 472, "[点击] 交互   [TAB] 航图   [F1] 手册", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 636, "按 ENTER 或点击「推开舱门」开始", T.DIM, scale=2, align="center")
 
 
 def draw_start_dynamic(fb: Framebuffer, game) -> None:
     draw_button(fb, *START_SETTINGS_BTN, "显示设置", hovered=(game.hover_button == "start_settings"),
                 primary=False, color=T.CYAN, scale=2)
-    draw_button(fb, *START_BTN, "推开那扇门", hovered=(game.hover_button == "start_enter"),
+    draw_button(fb, *START_BTN, "推开舱门", hovered=(game.hover_button == "start_enter"),
                 primary=True, color=T.CYAN, scale=3)
 
 
@@ -331,8 +335,10 @@ def build_core(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.64)
     px, py, pw, ph = CORE_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
-    draw_text(fb, 170, 108, "封印一 // 以太核心", T.WHITE, scale=4)
-    draw_text(fb, 170, 146, "对齐三个旋转轴，使核心与琥珀色目标线框重合", T.MUTED, scale=2)
+    draw_text(fb, 170, 108, "校准一 // 跃迁引擎", T.WHITE, scale=4)
+    quote = "“跃迁前手别抖，咖啡都要洒了。”"
+    draw_text(fb, 170, 146, quote, T.AMBER_BRIGHT, scale=2)
+    draw_text(fb, 170 + text_width(quote, 2), 146, "——对齐三个旋转轴，使引擎与琥珀色目标线框重合", T.MUTED, scale=2)
     fb.line(170, 172, 1110, 172, T.CYAN_DIM, 1, caps=False)
 
     vx, vy, vw, vh = CORE_VIEW
@@ -421,10 +427,12 @@ def draw_core_dynamic(fb: Framebuffer, game) -> None:
         draw_text(fb, tx, cy + 16, detail, dcol, scale=2)
 
     if solved or aligned_all:
-        label = "核心已同步" if solved else "三轴对齐 · 锁定中"
+        label = "坐标对齐 · 引擎就绪" if solved else "三轴对齐 · 锁定中"
         bw = text_width(label, 2) + 64
         bx = vx + (vw - bw) // 2
         by = vy + vh - 64
+        if solved:
+            draw_text(fb, vx + vw // 2, by - 32, "“坐标对齐。引擎声听起来还不赖。”", T.AMBER_BRIGHT, scale=2, align="center")
         draw_pill(fb, bx, by, bw, 36, fill=T.GREEN, alpha=1.0, border=T.CYAN_BRIGHT, border_width=2)
         fb.fill_circle(bx + 22, by + 18, 5, T.INK)
         draw_text(fb, vx + vw // 2 + 8, by + 11, label, T.INK, scale=2, align="center")
@@ -542,8 +550,10 @@ def build_relay(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.66)
     px, py, pw, ph = RELAY_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
-    draw_text(fb, 150, 96, "封印二 // 光路中继", T.WHITE, scale=4)
-    draw_text(fb, 150, 134, "旋转镜面（每次 45 度），把光束引导到接收器中", T.MUTED, scale=2)
+    draw_text(fb, 150, 96, "校准二 // 星轨信标", T.WHITE, scale=4)
+    quote = "“前方没有航图，得自己把光折射过去。”"
+    draw_text(fb, 150, 134, quote, T.AMBER_BRIGHT, scale=2)
+    draw_text(fb, 150 + text_width(quote, 2), 134, "——旋转镜面（每次 45 度），把光束引导到接收器中", T.MUTED, scale=2)
     fb.line(150, 160, 1130, 160, T.CYAN_DIM, 1, caps=False)
 
     gx0, gy0, cell, cols, rows = RELAY_GRID
@@ -574,6 +584,9 @@ def build_relay(fb: Framebuffer, game) -> None:
     solved = bool(game.seals.get("relay"))
     _draw_receiver(fb, rcx, rcy, solved, 0.5, 0.0)
     draw_text(fb, rcx, rcy - 46, "接收器", T.DIM, scale=2, align="center")
+    # railway signal housing beside the receiver (bulbs are lit in the dynamic pass)
+    sgx, sgy = rcx + 40, rcy - 46
+    fb.chamfer_polygon(sgx, sgy, 28, 44, 6, fill=(14, 20, 40), border=(92, 110, 150), border_width=2, alpha=0.96)
 
     ix, iy, iw, ih = 700, 176, 446, 448
     fb.chamfer_polygon(ix, iy, iw, ih, 12, fill=T.CARD, border=T.PANEL_EDGE, border_width=1, alpha=0.96)
@@ -620,6 +633,24 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
             ang = math.radians(45 + 90 * k + t * 30)
             fb.line(rcx + 33 * math.cos(ang), rcy + 33 * math.sin(ang),
                     rcx + 40 * math.cos(ang), rcy + 40 * math.sin(ang), T.WHITE, 2, caps=False)
+    # railway signal: coral = line blocked, green = clear to depart
+    cell_sz = RELAY_GRID[2]
+    sgx, sgy = rcx + 40, rcy - 46
+    r_lamp = max(3, int(cell_sz * 0.12))
+    c1x, c1y = sgx + 14, sgy + 13
+    c2x, c2y = sgx + 14, sgy + 31
+    if solved:
+        fb.fill_circle(c1x, c1y, r_lamp, (70, 32, 38))
+        fb.glow(c2x, c2y, 18, T.GREEN, 0.55, 3)
+        fb.fill_circle(c2x, c2y, r_lamp, T.GREEN)
+        fb.fill_circle(c2x, c2y, max(1, r_lamp // 3), T.CREAM_LIGHT)
+    else:
+        fb.glow(c1x, c1y, 18, T.CORAL_LIGHT, 0.55, 3)
+        fb.fill_circle(c1x, c1y, r_lamp, T.CORAL_LIGHT)
+        fb.fill_circle(c1x, c1y, max(1, r_lamp // 3), T.CREAM_LIGHT)
+        fb.fill_circle(c2x, c2y, r_lamp, (26, 46, 38))
+    fb.circle(c1x, c1y, r_lamp, T.INK, 2)
+    fb.circle(c2x, c2y, r_lamp, T.INK, 2)
 
     gx0, gy0, cell, _cols, _rows = RELAY_GRID
     for i, orient in enumerate(game.relay["mirrors"]):
@@ -633,7 +664,7 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
     _draw_beam(fb, game, solved, t)
 
     if solved:
-        label = "光路已接通"
+        label = "信标已全亮"
         bw = text_width(label, 2) + 64
         bx, by, bh = 416 - bw // 2, 185, 36
         draw_pill(fb, bx, by, bw, bh, fill=T.GREEN, alpha=1.0, border=T.CYAN_BRIGHT, border_width=2)
@@ -658,7 +689,7 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
     trace = game.relay["trace"] or {"status": "routing", "bounces": 0, "clips": 0}
     status = trace["status"]
     if solved or status == "solved":
-        st_txt, st_col = "光路已接通", T.GREEN
+        st_txt, st_col = "信标全亮。这条新航线，归我们了。", T.GREEN
     elif status == "blocked":
         st_txt, st_col = "光束被阻挡", T.AMBER
     elif status == "loop":
@@ -688,8 +719,10 @@ def build_pillar(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.64)
     px, py, pw, ph = PILLAR_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
-    draw_text(fb, 190, 108, "封印三 // 棱镜柱", T.WHITE, scale=4)
-    draw_text(fb, 190, 146, "对照墙上符文，把三枚棱镜环转到对应颜色", T.MUTED, scale=2)
+    draw_text(fb, 190, 108, "校准三 // 星海滤镜", T.WHITE, scale=4)
+    quote = "“把多余的杂光滤掉，看清楚前面有什么。”"
+    draw_text(fb, 190, 146, quote, T.AMBER_BRIGHT, scale=2)
+    draw_text(fb, 190 + text_width(quote, 2), 146, "——对照墙上航标旗，把三枚棱镜环转到对应颜色", T.MUTED, scale=2)
     fb.line(190, 172, 1090, 172, T.CYAN_DIM, 1, caps=False)
 
     vx, vy, vw, vh = PILLAR_VIEW
@@ -811,7 +844,7 @@ def draw_pillar_dynamic(fb: Framebuffer, game) -> None:
         draw_text(fb, x + 62, y + 56, status, scol, scale=2)
 
     if solved:
-        label = "棱镜柱已校准"
+        label = "视野清爽。窗外的风景，差不多该登场了。"
         bw = text_width(label, 2) + 64
         bx = vx + (vw - bw) // 2
         by = vy + vh - 64
@@ -829,19 +862,19 @@ def build_help(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.68)
     px, py, pw, ph = HELP_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
-    draw_text(fb, 246, 134, "生存手册 // 棱镜密室", T.WHITE, scale=4)
+    draw_text(fb, 246, 134, "生存手册 // 观测车厢", T.WHITE, scale=4)
     fb.line(246, 176, 1034, 176, T.CYAN_DIM, 1, caps=False)
 
     lx, rx = 246, 640
     y = 196
     draw_text(fb, lx, y, "目标", T.CYAN, scale=2)
-    for line in ("唤醒六边形传送门，需要", "先完成三道封印，然后", "踏入其中即可逃离密室。", "", "1  校准以太核心", "2  接通光路中继", "3  校准棱镜柱", "4  点击开启的传送门"):
+    for line in ("唤醒跃迁车门，需要", "先完成三项校准，然后", "踏入其中即可驶向群星。", "", "1  校准跃迁引擎", "2  铺设星轨信标", "3  调准星海滤镜", "4  点击开启的跃迁车门"):
         y += 24
         col = T.CREAM if line[:1] not in "1234" else T.AMBER
         draw_text(fb, lx, y, line, col, scale=2)
     y += 36
     draw_text(fb, lx, y, "操作", T.CYAN, scale=2)
-    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转镜面 / 棱镜环", "TAB    半调 / 蓝图", "H      提示      F1  手册", "R      重开      ESC 返回", "F2 分辨率   F11 全屏"):
+    for line in ("鼠标   点击物体 / 按钮", "A D    偏航      W S  俯仰", "Q E    翻滚", "1 2 3  翻转镜面 / 棱镜环", "TAB    星海 / 航图", "H      提示      F1  手册", "R      重开      ESC 返回", "F2 分辨率   F11 全屏"):
         y += 24
         draw_text(fb, lx, y, line, T.MUTED, scale=2)
 
@@ -880,39 +913,71 @@ def draw_help_dynamic(fb: Framebuffer, game) -> None:
 # ---------------------------------------------------------------------------
 # Victory overlay
 # ---------------------------------------------------------------------------
+def draw_win_streaks(fb: Framebuffer, game) -> None:
+    """Thin amber / cyan light trails skimming right-to-left across the top and
+    bottom margins, like starlight sliding past the carriage window."""
+    t = float(game.time)
+    w = float(W)
+    streaks = (
+        # (y, length, speed px/s, phase, colour)
+        (28, 56, 340, 0.05, T.AMBER),
+        (58, 38, 420, 0.42, T.CYAN),
+        (84, 68, 300, 0.74, T.AMBER_BRIGHT),
+        (722, 44, 400, 0.18, T.CYAN),
+        (748, 64, 330, 0.56, T.AMBER),
+        (778, 34, 460, 0.88, T.CYAN_BRIGHT),
+    )
+    for y, ln, spd, ph, col in streaks:
+        span = w + ln + 80.0
+        xr = w + 40.0 - ((ph * span + spd * t) % span)
+        fb.line(xr - ln, y, xr, y, col, 2, alpha=0.55, caps=True)
+        fb.line(xr - ln * 0.35, y, xr, y, T.WHITE, 1, alpha=0.30, caps=True)
+
+
 def draw_confetti(fb: Framebuffer, game) -> None:
+    """Stardust fragments: four-point sparkles, streaks and drifting motes that
+    twinkle while they fall across the margins of the victory panel."""
+    t = float(game.time)
     for p in game.confetti:
         x, y, rot, size = p["x"], p["y"], p["rot"], p["size"]
         col = p["color"]
+        tw = 0.62 + 0.38 * math.sin(t * 3.1 + p.get("tw", 0.0))
         if p["shape"] == 0:
-            pts = [rotate_point_2d(0, -size, rot), rotate_point_2d(size * 0.7, 0, rot),
-                   rotate_point_2d(0, size, rot), rotate_point_2d(-size * 0.7, 0, rot)]
-            fb.polygon([(x + dx, y + dy) for dx, dy in pts], col)
+            # four-point sparkle
+            pts = []
+            for k in range(8):
+                ang = rot + k * 45.0
+                rad = size * 1.5 if k % 2 == 0 else size * 0.40
+                dx, dy = rotate_point_2d(rad, 0, ang)
+                pts.append((x + dx, y + dy))
+            fb.polygon(pts, col, alpha=tw)
         elif p["shape"] == 1:
-            dx, dy = rotate_point_2d(size * 1.3, 0, rot)
-            fb.line(x - dx, y - dy, x + dx, y + dy, col, 2, caps=False)
+            dx, dy = rotate_point_2d(size * 1.7, 0, rot)
+            fb.line(x - dx, y - dy, x + dx, y + dy, col, 2, alpha=tw, caps=True)
         else:
-            fb.fill_circle(x, y, max(2, size * 0.45), col)
+            fb.fill_circle(x, y, max(2, size * 0.45), col, alpha=tw)
+            fb.fill_circle(x, y, max(1, size * 0.20), T.WHITE, alpha=tw * 0.8)
 
 
 def build_win(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.58)
     px, py, pw, ph = WIN_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.AMBER, cut=22, alpha=0.96)
-    draw_text(fb, 640, 132, "第七密室 // 已通关", T.AMBER, scale=2, align="center")
-    draw_text(fb, 640, 162, "灯还亮着", T.CREAM_LIGHT, scale=7, align="center")
+    draw_text(fb, 640, 132, "观测车厢 // 三道校准完成", T.AMBER, scale=2, align="center")
+    draw_text(fb, px + pw - 34, py + 20, "TICKET VERIFIED", (96, 122, 146), scale=2, align="right")
+    draw_text(fb, 640, 162, "下一站：群星", T.CREAM_LIGHT, scale=7, align="center")
     for sx in (420, 860):
         draw_diamond(fb, sx, 190, 8, fill=T.CYAN, border=T.INK, width=1)
-    draw_text(fb, 640, 226, "灯会旧，镜会偏，但只要有人愿意把光重新摆正，清晨就会如约而来。", T.CREAM, scale=2, align="center")
-    draw_text(fb, 640, 250, "被爱照亮过的人，也可以成为光。", T.CYAN_SOFT, scale=2, align="center")
+    draw_text(fb, 640, 226, "车厢会积灰，航图会褪色，总有人会在某个站台提前下车。", T.CREAM, scale=2, align="center")
+    draw_text(fb, 640, 250, "但只要还有人愿意修好这台引擎、泡一杯热咖啡，星穹列车就永远不会停下。", T.CYAN_SOFT, scale=2, align="center")
     draw_divider(fb, 260, 280, 760, T.AMBER)
 
-    mode_txt = "蓝图模式" if game.mode == "blueprint" else "半调模式"
+    mode_txt = "航图模式" if game.mode == "blueprint" else "星海模式"
     stats = [
         ("用时", fmt_time(game.elapsed)),
-        ("核心操作", str(game.stats["core_steps"])),
-        ("镜面翻转", str(game.stats["mirror_flips"])),
-        ("棱镜旋转", str(game.stats.get("ring_spins", 0))),
+        ("引擎操作", str(game.stats["core_steps"])),
+        ("镜面旋转", str(game.stats["mirror_flips"])),
+        ("色环旋转", str(game.stats.get("ring_spins", 0))),
         ("最终视图", mode_txt),
     ]
     card_w, gap = 152, 18
@@ -926,14 +991,24 @@ def build_win(fb: Framebuffer, game) -> None:
         draw_text(fb, cx + card_w // 2, cy + (44 if vs == 3 else 54), value, T.CREAM_LIGHT, scale=vs, align="center")
         fb.fill_circle(cx + card_w // 2, cy + 94, 3, T.AMBER if i == 0 else T.CYAN)
 
-    draw_text(fb, 640, 424, "这个房间里的每一个像素，都出自手写算法。", T.CREAM, scale=2, align="center")
-    draw_text(fb, 640, 450, "Bresenham // 中点 // 扫描线 // 裁剪 // 变换", T.CYAN_SOFT, scale=2, align="center")
+    # dynamic remark based on total calibration steps (optimal route is 22)
+    steps = int(game.stats["core_steps"]) + int(game.stats["mirror_flips"]) + int(game.stats.get("ring_spins", 0))
+    if steps <= 28:
+        comment = "校准得非常利落。那位红发领航员大概会请你喝一杯她亲手冲的咖啡——祝你好运。"
+        ccol = T.AMBER_BRIGHT
+    else:
+        comment = "多试了几次也没关系。本来就没有谁能一次就找准新航线。"
+        ccol = T.CYAN_SOFT
+    draw_text(fb, 640, 424, comment, ccol, scale=2, align="center")
+    draw_text(fb, 640, 452, "这节车厢里的每一个像素，都出自手写算法。", T.CREAM, scale=2, align="center")
+    draw_text(fb, 640, 478, "Bresenham // 中点 // 扫描线 // 裁剪 // 变换", T.CYAN_SOFT, scale=2, align="center")
     bounces = game.relay["trace"].get("bounces", 3) if game.relay["trace"] else 3
-    draw_text(fb, 640, 478, f"封印 3/3   //   光束反射 {bounces} 次   //   核心已锁定", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 506, f"校准 3/3   //   光束反射 {bounces} 次   //   引擎已锁定", T.MUTED, scale=2, align="center")
     draw_text(fb, 640, 670, "R 再玩一次   //   ESC 返回标题", T.MUTED, scale=2, align="center")
 
 
 def draw_win_dynamic(fb: Framebuffer, game) -> None:
+    draw_win_streaks(fb, game)
     draw_confetti(fb, game)
     draw_button(fb, *WIN_AGAIN, "再玩一次 [R]", hovered=(game.hover_button == "win_again"), primary=True, color=T.AMBER, scale=2)
     draw_button(fb, *WIN_TITLE, "返回标题 [ESC]", hovered=(game.hover_button == "win_title"), primary=False, color=T.CYAN, scale=2)
