@@ -10,7 +10,7 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
 
 > No graphics-library primitives are used. Every pixel of a 1280×800 RGB8 framebuffer is produced by software rasterization; OpenGL 3.3 does exactly one thing — upload that framebuffer as a texture onto a fullscreen quad.
 
-![Algorithm Board](cgs/prism-vault/docs/screenshots/00_algorithms.png)
+![Algorithm Board](src/docs/screenshots/00_algorithms.png)
 
 ### Main Features
 
@@ -28,16 +28,18 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
 
 ### Repository Layout
 
+All game source lives in **`src/`** (see [`src/README.md`](src/README.md) for full Chinese technical documentation and [`src/docs/玩法介绍.md`](src/docs/玩法介绍.md) for the gameplay guide):
+
 ```
-cgs/
-├── README.md                 # Detailed project documentation (Chinese)
-└── prism-vault/
+├── README.md                 # Project overview + Changelog (this file)
+└── src/                      # Project source root
+    ├── README.md             # Detailed project documentation (Chinese)
     ├── main.py               # Entry point (game / --gl-test / --windowed)
     ├── play.bat              # One-click Windows launcher
     ├── requirements.txt
-    ├── prism/                # Rasterizer, transforms, font, meshes, room, story, UI, game, OpenGL view
+    ├── prism/                # Rasterizer, transforms, font, room, story, UI, game, OpenGL view, glyphs.dat
     ├── tests/                # 73 automated tests
-    ├── tools/                # Screenshot, glyph-atlas and acceptance scripts
+    ├── tools/                # Screenshot, glyph-atlas and full-flow acceptance scripts
     └── docs/                 # Gameplay guide and screenshots
 ```
 
@@ -46,7 +48,7 @@ cgs/
 Requires Python 3.10+, `numpy`, `PyOpenGL`, `glfw`, and an OpenGL 3.3 Core capable GPU driver (`Pillow` is used only by dev tools and tests; gameplay never loads it).
 
 ```bash
-cd cgs/prism-vault
+cd src
 pip install -r requirements.txt
 python main.py                       # launch the game (or double-click play.bat)
 python main.py --gl-test             # render one frame and verify OpenGL readback
@@ -122,3 +124,7 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 34. **Dawn sky gradient & cliff grounding** — prologue/epilogue dawn art sky uses one continuous gradient and the lighthouse stands on a level stone plinth (`prism/story.py`).
 35. **Glyph atlas size coverage** — atlas expanded to 19 sizes (14–140) plus nearest-size scaling fallback, fixing `????` title at 1920×1200 / fullscreen (`tools/gen_glyphs.py`, `prism/font.py`, `prism/glyphs.dat`).
 36. **Tests & docs** — 73 tests pass; screenshots and READMEs / gameplay guide updated.
+
+### 2026-12-25 09:50 — Author: hanser006
+
+37. **Consolidated source under src/** — moved game source, tests, tools and docs from `cgs/prism-vault/` into root `src/`, updated `src/README.md` and all README links/layout docs, removed duplicate `cgs/` tree.
