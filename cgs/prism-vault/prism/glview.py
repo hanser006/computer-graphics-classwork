@@ -74,7 +74,7 @@ def _work_area() -> tuple[int, int]:
                         ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
 
         r = RECT()
-        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
+        if _user32().SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
             w, h = int(r.right - r.left), int(r.bottom - r.top)
             if w > 0 and h > 0:
                 return w, h
@@ -93,6 +93,42 @@ def _work_area() -> tuple[int, int]:
 def os_name_is_nt() -> bool:
     import os
     return os.name == "nt"
+
+
+_USER32_READY = False
+
+
+def _user32():
+    """Win32 user32 with explicit prototypes.
+
+    Without argtypes/restype ctypes passes Python ints as 32-bit c_int, which
+    truncates 64-bit HWND/HMONITOR handles (e.g. MonitorFromWindow's return).
+    """
+    global _USER32_READY
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.windll.user32
+    if not _USER32_READY:
+        u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.GetWindowLongW.restype = ctypes.c_long
+        u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+        u.SetWindowLongW.restype = ctypes.c_long
+        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u.SetWindowPos.restype = wintypes.BOOL
+        u.GetWindowPlacement.argtypes = [wintypes.HWND, ctypes.c_void_p]
+        u.GetWindowPlacement.restype = wintypes.BOOL
+        u.IsZoomed.argtypes = [wintypes.HWND]
+        u.IsZoomed.restype = wintypes.BOOL
+        u.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        u.MonitorFromWindow.restype = wintypes.HANDLE
+        u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+        u.GetMonitorInfoW.restype = wintypes.BOOL
+        u.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
+        u.SystemParametersInfoW.restype = wintypes.BOOL
+        _USER32_READY = True
+    return u
 
 
 def preset_resolutions() -> list[tuple[int, int]]:
@@ -174,7 +210,7 @@ class GLView:
         self.vbo = glGenBuffers(1)
         glBindVertexArray(self.vao)
         glBindBuffer(GL_ARRAY_BUFFER, self.vbo)
-        glBufferData(GL_ARRAY_BUFFER, verts.nbytes, verts, GL_STATIC_DRAW)
+        glBufferData(GL_ARRAY_BUFFER, verts.nbytes, verts.tobytes(), GL_STATIC_DRAW)
         glEnableVertexAttribArray(0)
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(0))
         glEnableVertexAttribArray(1)
@@ -206,9 +242,8 @@ class GLView:
         maximize button so the user can click it to go fullscreen.  GLFW clears
         WS_MAXIMIZEBOX when RESIZABLE=FALSE, so we restore only that bit via Win32."""
         try:
-            import ctypes
             hwnd = glfw.get_win32_window(self.win)
-            user32 = ctypes.windll.user32
+            user32 = _user32()
             GWL_STYLE = -16
             WS_MAXIMIZEBOX = 0x00010000
             WS_MINIMIZEBOX = 0x00020000
@@ -236,7 +271,9 @@ class GLView:
                 imm.ImmGetContext.restype = ctypes.c_void_p
                 imm.ImmGetContext.argtypes = [ctypes.c_void_p]
                 imm.ImmSetOpenStatus.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                imm.ImmSetOpenStatus.restype = ctypes.c_int
                 imm.ImmReleaseContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                imm.ImmReleaseContext.restype = ctypes.c_int
                 hwnd = ctypes.c_void_p(glfw.get_win32_window(self.win))
                 himc = imm.ImmGetContext(hwnd)
                 if himc:
@@ -392,7 +429,7 @@ class GLView:
                     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
                                 ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
 
-                u32 = ctypes.windll.user32
+                u32 = _user32()
                 hwnd = glfw.get_win32_window(self.win)
                 hmon = u32.MonitorFromWindow(hwnd, 1)  # MONITOR_DEFAULTTOPRIMARY
                 mi = MONITORINFO()
@@ -443,7 +480,7 @@ class GLView:
                                         ("showCmd", wintypes.UINT), ("ptMinPosition", wintypes.POINT),
                                         ("ptMaxPosition", wintypes.POINT), ("rcNormalPosition", RECT)]
 
-                        u32 = ctypes.windll.user32
+                        u32 = _user32()
                         hwnd = glfw.get_win32_window(self.win)
                         wp = WINDOWPLACEMENT()
                         wp.length = ctypes.sizeof(WINDOWPLACEMENT)
@@ -466,7 +503,7 @@ class GLView:
                 self._win_size = (mw, mh)
                 try:
                     if os_name_is_nt():
-                        u32 = ctypes.windll.user32
+                        u32 = _user32()
                         hwnd = glfw.get_win32_window(self.win)
                         self._win32_saved_style = u32.GetWindowLongW(hwnd, -16)
                         style = (self._win32_saved_style & ~0x00CF0000 & ~0x01000000) | 0x80000000
@@ -495,7 +532,7 @@ class GLView:
                 self._fullscreen = False
                 self._win_size = (int(size[0]), int(size[1]))
                 if os_name_is_nt():
-                    u32 = ctypes.windll.user32
+                    u32 = _user32()
                     hwnd = glfw.get_win32_window(self.win)
                     style = getattr(self, "_win32_saved_style", 0)
                     if not style:
@@ -617,7 +654,9 @@ class GLView:
     # ------------------------------------------------------------------ frame
     def present(self, fb, swap: bool = True) -> None:
         glfw.make_context_current(self.win)
-        data = np.ascontiguousarray(fb.px, dtype=np.uint8)
+        # Pass a plain bytes buffer to PyOpenGL (never a NumPy array): avoids any
+        # PyOpenGL/numpy pointer-ownership edge case in the per-frame texture upload.
+        data = fb.px.tobytes()
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, self.tex)
@@ -654,28 +693,6 @@ class GLView:
         last = time.perf_counter()
         last_err_t = -1.0
         last_recover_t = -1.0
-        # Watchdog: if the main loop ever stalls for >3s (driver/IME deadlock),
-        # dump every thread's stack to stderr so the console shows where it hung.
-        frame_clock = [time.perf_counter(), False]
-
-        def _watchdog() -> None:
-            import sys
-            while not frame_clock[1]:
-                time.sleep(1.0)
-                if time.perf_counter() - frame_clock[0] > 3.0:
-                    try:
-                        import faulthandler
-                        faulthandler.dump_traceback(file=sys.stderr)
-                        sys.stderr.flush()
-                    except Exception:
-                        pass
-                    frame_clock[0] = time.perf_counter()
-
-        try:
-            import threading
-            threading.Thread(target=_watchdog, name="frame-watchdog", daemon=True).start()
-        except Exception:
-            pass
 
         def report_error(now: float) -> None:
             """Print a frame error at most twice a second.
@@ -718,7 +735,6 @@ class GLView:
             except Exception:
                 report_error(time.perf_counter())
             now = time.perf_counter()
-            frame_clock[0] = now
             dt = now - last
             last = now
             fb = self.fb
@@ -738,7 +754,6 @@ class GLView:
                     self.present(fb)
                 except Exception:
                     pass
-        frame_clock[1] = True
         self.close()
 
     def close(self) -> None:

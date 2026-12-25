@@ -13,7 +13,8 @@ python main.py                    # 打开游戏窗口（默认 960x600 或 1280
 python main.py --res 1920x1200    # 以指定预设分辨率启动（固定大小窗口）
 python main.py --fullscreen       # 全屏启动
 python main.py --gl-test          # 无窗口渲染一帧 → OpenGL 回读校验 → 保存 docs/screenshots/gl_live.png
-python -m unittest discover -s tests   # 71 项自动化测试
+python -m unittest discover -s tests   # 72 项自动化测试
+python tools/acceptance.py             # 无窗口全流程验收（标题→序章→三封印→尾声→总结→重开→设置）
 python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的全部截图
 python tools/gen_glyphs.py             # 改动中文文案后重新烘焙 prism/glyphs.dat
 ```
@@ -89,9 +90,10 @@ prism-vault/
 │   └── glview.py            GLFW 窗口 + GLSL 330 着色器 + 单四边形贴图 + 帧边界显示模式切换
 ├── tools/make_screenshots.py 算法演示板与全部截图的生成脚本
 ├── tools/gen_glyphs.py       离线烘焙中文点阵图集（仅开发时使用 Pillow）
+├── tools/acceptance.py       无窗口全流程验收脚本（10 步状态断言 + 全界面渲染）
 ├── tests/
 │   ├── test_raster.py       18 项：直线/圆/椭圆/填充/裁剪/矩阵/多面体/字库/扫描线范围钳制
-│   ├── test_gameplay.py     37 项：点击按键驱动的完整三封印通关、棱镜柱玩法、序章/尾声导航、镜像枚举、渲染耗时
+│   ├── test_gameplay.py     38 项：点击按键驱动的完整三封印通关、棱镜柱玩法、序章/尾声导航、镜像枚举、渲染耗时
 │   └── test_font.py         15 项：混排宽度、中文点阵与游程格式、基线对齐、阴影
 └── docs/
     ├── 玩法介绍.md
@@ -123,7 +125,7 @@ prism-vault/
 ## 测试与验证
 
 ```
-Ran 71 tests in ~3.3s — OK
+Ran 72 tests in ~4.5s — OK
 OpenGL: 3.3.0 NVIDIA 621.47 | NVIDIA GeForce RTX 4060 Laptop GPU | GLSL 3.30
 glGetError=0  readback=1280x800  warm_pixels=288940
 ```
@@ -135,6 +137,6 @@ glGetError=0  readback=1280x800  warm_pixels=288940
 
 ## 说明
 
-- 拉丁字符完全来自手写点阵 ROM；中文字形由 `tools/gen_glyphs.py` 离线从系统字体烘焙为 1-bit 游程图集 `prism/glyphs.dat`，运行时仅用标准库加载（`prism/font.py`），不加载 Pillow/FreeType，避免原生字体库堆损坏导致翻页卡退。
+- 拉丁字符完全来自手写点阵 ROM；中文字形由 `tools/gen_glyphs.py` 离线从系统字体烘焙为 1-bit 游程图集 `prism/glyphs.dat`，运行时仅用标准库加载（`prism/font.py`）。切分辨率/全屏时的静态缓存缩放也已改为纯 NumPy 双线性缩放（`prism/room.py`），游戏进程全程不加载 Pillow/FreeType；纹理上传改为传 `bytes` 给 PyOpenGL（`prism/glview.py`）。
 - 界面已全部汉化，详见 `docs/玩法介绍.md` 第八节。
 - 序章/尾声每页的静态层（底图、卡片、插画、标题）只光栅化一次并缓存，翻页后只有打字机正文、光标与按钮走动态层；一页的首次合成约 140–230 ms，之后每帧约 5–6 ms。

@@ -641,6 +641,26 @@ class GameplayTest(unittest.TestCase):
         finally:
             FB.set_global_scale(old_global)
 
+    def test_room_rescale_needs_no_pillow(self):
+        """Resolution/fullscreen switches must resize caches without importing PIL."""
+        from prism.raster import Framebuffer as FB
+        old_global = FB.GLOBAL_SCALE
+        old_pil = sys.modules.get("PIL")
+        sys.modules["PIL"] = None
+        try:
+            FB.set_global_scale(1.0)
+            room = RoomRenderer()
+            room.rescale(1.2)
+            self.assertEqual((room.cache.w, room.cache.h), (int(round(O.W * 1.2)), int(round(O.H * 1.2))))
+            room.rescale(2.0)
+            self.assertEqual((room.cache.w, room.cache.h), (O.W * 2, O.H * 2))
+        finally:
+            FB.set_global_scale(old_global)
+            if old_pil is None:
+                sys.modules.pop("PIL", None)
+            else:
+                sys.modules["PIL"] = old_pil
+
     def test_all_keyboard_bindings_work_and_survive_modal_transitions(self):
         """Exercise every documented key binding in every modal state so display
         or fullscreen changes can never leave a key branch unreachable."""

@@ -599,7 +599,7 @@ def build_relay(fb: Framebuffer, game) -> None:
     x = 160
     for label in ("1", "2", "3"):
         x += draw_keycap(fb, x, y, label, scale=2, color=T.CREAM) + 5
-    draw_text(fb, x + 4, y + 6, "旋转镜面 45°", T.MUTED, scale=2)
+    draw_text(fb, x + 4, y + 6, "旋转镜面 45 度", T.MUTED, scale=2)
     x = 440
     x += draw_keycap(fb, x, y, "ESC", scale=2, color=T.CREAM) + 6
     draw_text(fb, x, y + 6, "返回", T.MUTED, scale=2)

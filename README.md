@@ -24,7 +24,7 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
   3. *Prism Pillar* — spin three rune rings (`1`/`2`/`3` or click) around the central column to match the wall banner order (cyan / amber / cream); rings wrap around the shaft with proper front/back occlusion.
 - **Story & UI**: 4-page prologue, 3-page epilogue and an ending summary, with 7 illustrations drawn purely from primitives (no image assets); simplified title screen (icon cards + start/display-settings buttons), HUD with three seal badges, hint system, survival manual, blueprint/halftone mode toggle, clean sci-fi chamfered panels, enlarged story navigation buttons.
 - **Controls**: mouse click to interact; `TAB` toggle halftone/blueprint, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` leave fullscreen first (in fullscreen on title/room) or back/skip. IME stays in English mode on the game window so hotkeys are never swallowed by Chinese candidate popups.
-- **Quality assurance**: 71 automated unit tests plus an OpenGL readback verification (`--gl-test`).
+- **Quality assurance**: 72 automated unit tests plus an OpenGL readback verification (`--gl-test`).
 
 ### Repository Layout
 
@@ -36,8 +36,8 @@ cgs/
     ├── play.bat              # One-click Windows launcher
     ├── requirements.txt
     ├── prism/                # Rasterizer, transforms, font, meshes, room, story, UI, game, OpenGL view
-    ├── tests/                # 71 automated tests
-    ├── tools/                # Screenshot generator + offline glyph atlas generator
+    ├── tests/                # 72 automated tests
+    ├── tools/                # Screenshot, glyph-atlas and acceptance scripts
     └── docs/                 # Gameplay guide and screenshots
 ```
 
@@ -50,7 +50,8 @@ cd cgs/prism-vault
 pip install -r requirements.txt
 python main.py                       # launch the game (or double-click play.bat)
 python main.py --gl-test             # render one frame and verify OpenGL readback
-python -m unittest discover -s tests # run 71 automated tests
+python -m unittest discover -s tests # run 72 automated tests
+python tools/acceptance.py             # run full end-to-end acceptance flow
 ```
 
 ---
@@ -107,3 +108,11 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 26. **Loop hardening** — IME calls moved out of the GLFW focus callback to the frame boundary; watchdog dumps stacks if a frame stalls >3 s; error recovery throttled (`prism/glview.py`).
 27. **Larger story buttons** — prologue/epilogue `继续`/`跳过` button text enlarged (`prism/story.py`).
 28. **Tests, screenshots & docs** — 71 tests pass; all screenshots regenerated; all READMEs and gameplay guide updated.
+
+### 2026-12-25 09:33 — Author: hanser006
+
+29. **Gameplay fully free of Pillow** — `RoomRenderer.rescale` static-cache scaling switched to pure NumPy bilinear; game process never loads PIL even after resolution/fullscreen switches (`prism/room.py`).
+30. **Safer OpenGL & Win32 boundary** — texture uploads pass `bytes` to PyOpenGL instead of NumPy arrays; Win32 ctypes prototypes set explicitly for 64-bit HWND/HMONITOR handles; removed the background watchdog thread (`prism/glview.py`).
+31. **Missing degree glyph fixed** — story/relay button label uses `45 度` instead of `45°` (`prism/overlays.py`).
+32. **Full-flow acceptance script** — added `tools/acceptance.py` running 10 asserted end-to-end steps across all screens (`tools/acceptance.py`).
+33. **Tests & docs** — 72 tests pass (new PIL-free rescale test); all three READMEs and gameplay guide updated.

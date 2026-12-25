@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 import random
 
+import numpy as np
+
 from . import theme as T
 from .font import draw_text, text_width
 from .meshes import (
@@ -57,22 +59,36 @@ class RoomRenderer:
         self._build_blueprint()
 
     # ------------------------------------------------------- cache rescaling
+    @staticmethod
+    def _resize_rgb(src: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
+        """Separable bilinear resize in pure NumPy (no Pillow in gameplay)."""
+        h, w = src.shape[:2]
+        if h == out_h and w == out_w:
+            return src.copy()
+        ys = np.clip((np.arange(out_h, dtype=np.float32) + 0.5) * (h / out_h) - 0.5, 0, h - 1)
+        y0 = np.floor(ys).astype(np.int32)
+        y1 = np.minimum(y0 + 1, h - 1)
+        wy = (ys - y0).astype(np.float32)[:, None, None]
+        tmp = src[y0].astype(np.float32) * (1.0 - wy) + src[y1].astype(np.float32) * wy
+        xs = np.clip((np.arange(out_w, dtype=np.float32) + 0.5) * (w / out_w) - 0.5, 0, w - 1)
+        x0 = np.floor(xs).astype(np.int32)
+        x1 = np.minimum(x0 + 1, w - 1)
+        wx = (xs - x0).astype(np.float32)[None, :, None]
+        out = tmp[:, x0] * (1.0 - wx) + tmp[:, x1] * wx
+        return np.clip(out + 0.5, 0.0, 255.0).astype(np.uint8)
+
     def _resized_cache(self, src: Framebuffer, scale: float, bg) -> Framebuffer:
         out = Framebuffer(W, H, bg, scale=scale)
         if src.w == out.w and src.h == out.h:
             out.px[:] = src.px
         else:
-            from PIL import Image
-            import numpy as np
-            # Lanczos upscale of the STATIC layer only (~50ms): all dynamic props,
-            # beams and HUD/text are still rasterized natively at full pixel density.
-            # Avoids the 1.5s pure-Python re-rasterization stall on fullscreen enter.
-            img = Image.fromarray(src.px, "RGB").resize((out.w, out.h), Image.Resampling.LANCZOS)
-            out.px[:] = np.asarray(img, dtype=np.uint8)
+            # Bilinear upscale of the STATIC layer only (~30-150ms): dynamic props,
+            # beams, HUD and text still rasterize natively at full pixel density.
+            out.px[:] = self._resize_rgb(src.px, out.h, out.w)
         return out
 
     def rescale(self, scale: float) -> None:
-        """Rescale static caches to *scale* synchronously in ~50ms (no threads)."""
+        """Rescale static caches to *scale* synchronously (pure NumPy, no threads)."""
         scale = max(0.5, float(scale))
         if self.cache.scale != scale:
             self.cache = self._resized_cache(self.cache, scale, T.BG)
