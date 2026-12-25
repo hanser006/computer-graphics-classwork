@@ -863,7 +863,13 @@ class Game:
         key = self._ui_key()
         if self.ui_cache is not None and self.ui_key == key:
             return
-        cache = Framebuffer(O.W, O.H)
+        # Reuse the existing cached framebuffer on page turns: avoids allocating
+        # a fresh 6.9 MB buffer (and GC churn) on every story transition.
+        cache = self.ui_cache
+        if cache is None or cache.scale != Framebuffer.GLOBAL_SCALE:
+            cache = Framebuffer(O.W, O.H)
+        else:
+            cache.clear((0, 0, 0))
         if self.state in ("intro", "ending"):
             pages = S.INTRO_PAGES if self.state == "intro" else S.ENDING_PAGES
             idx = min(self.story_page, len(pages) - 1)

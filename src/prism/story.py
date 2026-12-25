@@ -12,6 +12,8 @@ import math
 import random
 from dataclasses import dataclass
 
+import numpy as np
+
 from . import theme as T
 from .font import draw_text, text_width
 from .meshes import draw_icosa
@@ -982,9 +984,18 @@ def draw_story_dynamic(fb: Framebuffer, game, page: StoryPage, index: int, total
     if caret is not None and int(t * 3.0) % 2 == 0:
         fb.fill_rect(caret[0], caret[1], 3, 20, accent)
 
-    # fade-in from black on every page turn
+    # fade-in from black on every page turn.  A 256-entry LUT avoids converting
+    # the whole framebuffer to float32 (49 MB temporary at 2.0x scale) on every
+    # frame of the fade — the main cause of fullscreen page-turn stalls.
     if fade < 1.0:
-        fb.fill_rect(0, 0, W, H, (6, 5, 14), alpha=1.0 - fade)
+        a = max(0, min(256, int(round((1.0 - fade) * 256.0))))
+        if a:
+            lut = (((np.arange(256, dtype=np.uint16)[:, None] * (256 - a)
+                     + np.array((6, 5, 14), dtype=np.uint16)[None, :] * a) >> 8)
+                   .astype(np.uint8))
+            px = fb.px
+            for c in range(3):
+                px[:, :, c] = lut[:, c][px[:, :, c]]
 
     # navigation
     if mode == "ending" and index == total - 1:

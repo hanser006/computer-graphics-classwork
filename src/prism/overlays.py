@@ -147,14 +147,14 @@ def fmt_time(seconds: float) -> str:
 def _hud_card(fb: Framebuffer, rect, title: str, accent) -> tuple[int, int, int, int]:
     x, y, w, h = rect
     fb.chamfer_polygon(x, y, w, h, 10, fill=(14, 14, 32), border=(62, 68, 108),
-                       border_width=1, alpha=0.90)
+                       border_width=1, alpha=1.0)
     fb.fill_rect(x + 12, y + 12, 3, 14, accent)
     draw_text(fb, x + 22, y + 11, title, T.MUTED, scale=2)
     draw_divider(fb, x + 12, y + 36, w - 24, (54, 60, 98))
     return x, y, w, h
 
 
-def draw_corner_cards(fb: Framebuffer, game) -> None:
+def _draw_corner_cards_raw(fb: Framebuffer, game) -> None:
     """Symmetric bottom-corner telemetry so the isometric room is framed."""
     x, y, w, h = _hud_card(fb, LOG_CARD, "EXPR // OBS.DECK", T.CYAN)
     mode_txt = "航图" if game.mode == "blueprint" else "星海"
@@ -165,9 +165,9 @@ def draw_corner_cards(fb: Framebuffer, game) -> None:
     draw_text(fb, x + 62, y + 72, f"{done}/3", T.AMBER_BRIGHT if done == 3 else T.CYAN_SOFT, scale=2)
     # small star-trail motif in the lower-right of the card
     pts = [(x + 118 + k * 14, y + 108 - 9 * math.sin(k * 0.7)) for k in range(8)]
-    fb.polyline(pts, T.CYAN_DIM, 1, alpha=0.65, caps=False)
+    fb.polyline(pts, T.CYAN_DIM, 1, caps=False)
     for k in (1, 4, 6):
-        fb.fill_circle(pts[k][0], pts[k][1], 2, T.CREAM_LIGHT, 0.85)
+        fb.fill_circle(pts[k][0], pts[k][1], 2, T.CREAM_LIGHT)
 
     x, y, w, h = _hud_card(fb, JUMP_CARD, "跃迁状态 // JUMP", T.AMBER)
     for i, key in enumerate(("core", "relay", "pillar")):
@@ -188,6 +188,29 @@ def draw_corner_cards(fb: Framebuffer, game) -> None:
     else:
         status = "三道校准解锁车门"
     draw_text(fb, x + 14, y + 103, status, T.AMBER_BRIGHT if charge >= 0.95 else T.MUTED, scale=2)
+
+
+def draw_corner_cards(fb: Framebuffer, game) -> None:
+    """Cache both opaque corner cards and blit them; avoids ~15 ms/frame at 2x."""
+    charge = max(0.0, min(1.0, float(game.portal_open)))
+    key = (float(fb.scale), game.mode,
+           bool(game.seals.get("core")), bool(game.seals.get("relay")), bool(game.seals.get("pillar")),
+           int(charge * 20))
+    cache = getattr(game, "_corner_cache", None)
+    if cache is None or cache.get("key") != key:
+        scratch = Framebuffer(W, H, scale=fb.scale)
+        _draw_corner_cards_raw(scratch, game)
+        rects = []
+        for rect in (LOG_CARD, JUMP_CARD):
+            x, y, w, h = rect
+            rects.append((fb._c(x), fb._c(y), fb._c(x + w), fb._c(y + h)))
+        cache = {"key": key, "left": scratch.px[rects[0][1]:rects[0][3], rects[0][0]:rects[0][2]].copy(),
+                 "right": scratch.px[rects[1][1]:rects[1][3], rects[1][0]:rects[1][2]].copy()}
+        game._corner_cache = cache
+    for rect, patch in zip((LOG_CARD, JUMP_CARD), (cache["left"], cache["right"])):
+        x, y, w, h = rect
+        x0, y0, x1, y1 = fb._c(x), fb._c(y), fb._c(x + w), fb._c(y + h)
+        fb.px[y0:y1, x0:x1] = patch
 
 
 def draw_hud(fb: Framebuffer, game) -> None:
@@ -1030,14 +1053,13 @@ def _build_win_emotion(fb: Framebuffer, game) -> None:
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN_DIM, cut=22, alpha=0.97)
     draw_text(fb, px + pw - 34, py + 20, "TICKET VERIFIED", (62, 78, 100), scale=2, align="right")
 
-    draw_text(fb, 640, 204, "下一站：群星", T.CREAM_LIGHT, scale=8, align="center")
-    for sx in (390, 890):
+    draw_text(fb, 640, 204, "愿此行，终抵群星。", T.AMBER_BRIGHT, scale=8, align="center")
+    for sx in (330, 950):
         draw_diamond(fb, sx, 232, 9, fill=T.CYAN, border=T.INK, width=1)
 
-    draw_text(fb, 640, 326, "车厢会积灰，航图会褪色，总有人会在某个站台提前下车。", T.CREAM, scale=3, align="center")
-    draw_text(fb, 640, 374, "但只要还有人愿意修好这台引擎、泡一杯热咖啡，星穹列车就永远不会停下。",
+    draw_text(fb, 640, 372, "车厢会积灰，航图会褪色，总有人会在某个站台提前下车。", T.CREAM, scale=3, align="center")
+    draw_text(fb, 640, 422, "但只要还有人愿意修好这台引擎、泡一杯热咖啡，星穹列车就永远不会停下。",
               T.CYAN_SOFT, scale=3, align="center")
-    draw_text(fb, 640, 462, "愿此行，终抵群星。", T.AMBER_BRIGHT, scale=4, align="center")
 
 
 def _build_win_report(fb: Framebuffer, game) -> None:

@@ -41,6 +41,7 @@ class EndingVideo:
         self.available = False
         self._frame_idx = -1
         self._last_bgr = None
+        self._first_frame = True
 
     def open(self) -> bool:
         if not self.ENABLED or not self.video_path:
@@ -59,6 +60,7 @@ class EndingVideo:
             self.available = True
             self._frame_idx = -1
             self._last_bgr = None
+            self._first_frame = True
             self._load_audio()
             return True
         except Exception:
@@ -96,9 +98,12 @@ class EndingVideo:
         # current frame instead of treating "no new frame" as EOF.
         if target == self._frame_idx and self._last_bgr is not None:
             return self._last_bgr
-        if target < self._frame_idx or target > self._frame_idx + 4:
-            self.cap.set(self.cv2.CAP_PROP_POS_FRAMES, target)
-            self._frame_idx = target - 1
+        if target < self._frame_idx:
+            self.cap.set(self.cv2.CAP_PROP_POS_FRAMES, 0)
+            self._frame_idx = -1
+        # Pure forward sequential decode.  Seeking into H.264 P/B frames with
+        # CAP_PROP_POS_FRAMES uses the wrong reference picture and produces
+        # ghosted / double-exposure frames at scene transitions.
         while self._frame_idx < target:
             ok, bgr = self.cap.read()
             if not ok:
@@ -120,9 +125,26 @@ class EndingVideo:
             fit = min(fb.w / float(sw), fb.h / float(sh))
             vw, vh = max(1, int(round(sw * fit))), max(1, int(round(sh * fit)))
             x0, y0 = (fb.w - vw) // 2, (fb.h - vh) // 2
-            fb.px[:] = (8, 8, 22)
             if (vw, vh) != (sw, sh):
-                rgb = self.cv2.resize(rgb, (vw, vh), interpolation=self.cv2.INTER_LINEAR)
+                # INTER_CUBIC balances sharpness and ringing: Lanczos4's negative
+                # lobes create halo / double-edge artefacts on high-contrast H.264
+                # transitions (bright train windows against dark space).
+                interp = self.cv2.INTER_CUBIC if vw > sw else self.cv2.INTER_AREA
+                rgb = self.cv2.resize(rgb, (vw, vh), interpolation=interp)
+            if getattr(self, "_first_frame", False):
+                fb.px[:] = (8, 8, 22)     # clear the previous room frame once
+                self._first_frame = False
+            else:
+                # Only clear the letterbox bars; the video region is fully
+                # overwritten with an opaque assignment (no alpha blending).
+                if y0:
+                    fb.px[:y0] = (8, 8, 22)
+                if y0 + vh < fb.h:
+                    fb.px[y0 + vh:] = (8, 8, 22)
+                if x0:
+                    fb.px[y0:y0 + vh, :x0] = (8, 8, 22)
+                if x0 + vw < fb.w:
+                    fb.px[y0:y0 + vh, x0 + vw:] = (8, 8, 22)
             fb.px[y0:y0 + vh, x0:x0 + vw] = rgb
             return True
         except Exception:
@@ -141,3 +163,4 @@ class EndingVideo:
         self.available = False
         self._frame_idx = -1
         self._last_bgr = None
+        self._first_frame = True

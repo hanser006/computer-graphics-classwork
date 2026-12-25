@@ -518,7 +518,11 @@ class GLView:
                     raise
                 self._disable_ime()
                 if apply_scale:
-                    self._apply_scale(min(mw / self.fb_w, mh / self.fb_h))
+                    # Cap fullscreen render scale at 1.5x: on a 2560x1600 monitor
+                    # 2.0x quadruples software-rasterized pixels and makes story
+                    # page transitions stall (~325 ms rebuild + 49 MB fade blend).
+                    # 1.5x still fills the screen via the centered viewport.
+                    self._apply_scale(min(1.5, min(mw / self.fb_w, mh / self.fb_h)))
             else:
                 saved = self._saved_window
                 if saved is not None:
