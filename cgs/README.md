@@ -85,7 +85,7 @@ cgs/
     ├── tools/make_screenshots.py 算法演示板与截图生成脚本
     ├── tools/gen_glyphs.py       离线烘焙中文点阵图集（改动中文文案后运行）
     ├── tools/acceptance.py       无窗口全流程验收脚本
-    ├── tests/                    72 项自动化测试
+    ├── tests/                    73 项自动化测试
     └── docs/
         ├── 玩法介绍.md
         └── screenshots/          运行效果截图
@@ -118,7 +118,7 @@ cd prism-vault
 pip install -r requirements.txt
 python main.py                       # 打开游戏窗口（Windows 也可双击 play.bat）
 python main.py --gl-test             # 无窗口渲染一帧 → OpenGL 回读校验
-python -m unittest discover -s tests # 72 项自动化测试
+python -m unittest discover -s tests # 73 项自动化测试
 python tools/acceptance.py           # 全流程验收（10 步）
 ```
 

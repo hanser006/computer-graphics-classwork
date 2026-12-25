@@ -208,5 +208,25 @@ class FontTest(unittest.TestCase):
             font._cjk_glyph.cache_clear()
 
 
+    def test_cjk_title_never_falls_back_to_question_marks_at_any_scale(self):
+        """Regression: 1920x1200 / fullscreen title turned into '????' because the
+        glyph atlas lacked csize 84/98/112.  Every label scale must use CJK cells."""
+        # Scales used by draw_text / draw_button / draw_keycap literals and defaults
+        label_scales = (1, 2, 3, 4, 5, 7, 8)
+        fb_scales = (0.75, 1.0, 1.2, 1.5, 2.0)
+        labels = ("棱镜密室", "第七密室", "封印一以太核心", "继续", "走进清晨")
+        for ls in label_scales:
+            for fs in fb_scales:
+                phys = max(1, int(round(ls * fs)))
+                for text in labels:
+                    cells, _tw, _csize = font._layout(text, phys, 1)
+                    self.assertEqual(len(cells), len(text))
+                    self.assertTrue(all(kind == "cjk" for kind, *_ in cells),
+                                    f"{text!r} used '?' fallback at phys scale {phys}")
+        # Extra safety net: unknown size still scales a known glyph instead of '?'
+        g = font._cjk_glyph("棱", 300)
+        self.assertIsNotNone(g)
+        self.assertTrue(g[2])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

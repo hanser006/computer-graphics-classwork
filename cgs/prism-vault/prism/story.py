@@ -566,8 +566,8 @@ def _art_inscription(fb: Framebuffer, x: float, y: float, w: float, h: float) ->
 def _art_dawn(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
     rng = random.Random(606)
     horizon = y + h * 0.58
-    _vgrad(fb, x, y, w, (horizon - y) * 0.52, (40, 42, 98), (156, 100, 146))
-    _vgrad(fb, x, y + (horizon - y) * 0.52, w, (horizon - y) * 0.48, (236, 150, 132), (255, 218, 156))
+    # One continuous sky gradient (no two-band colour break)
+    _vgrad(fb, x, y, w, horizon - y, (40, 42, 98), (255, 218, 156))
     _stars(fb, rng, x + 8, y + 6, w - 16, 70, 14, col=(255, 244, 224), rmax=1)
     sun_x = x + w * 0.40
     fb.glow(sun_x, horizon - 6, 130, (255, 214, 150), 0.55, 5)
@@ -588,11 +588,20 @@ def _art_dawn(fb: Framebuffer, x: float, y: float, w: float, h: float) -> None:
         wy = horizon + 20 + k * 22
         wx = x + 24 + ((k * 61) % 170)
         fb.line(wx, wy, wx + 40, wy, (255, 224, 196), 1, alpha=0.22, caps=False)
-    # cliff + lighthouse on the right
-    cliff = [(x + w * 0.58, horizon + 30), (x + w * 0.72, horizon - 6), (x + w, horizon - 34), (x + w, y + h), (x + w * 0.50, y + h)]
+    # cliff with a level summit on the right so the lighthouse stands fully on ground
+    plat = horizon - 24
+    cliff = [
+        (x + w * 0.56, horizon + 34), (x + w * 0.64, plat), (x + w, plat),
+        (x + w, y + h), (x + w * 0.50, y + h),
+    ]
     fb.polygon(cliff, (30, 24, 54))
-    fb.line(x + w * 0.58, horizon + 30, x + w, horizon - 34, (255, 196, 140), 2, alpha=0.55, caps=False)
-    _lighthouse(fb, x + w * 0.84, horizon - 30, 150, lit=True, beam_left=True, beam_scale=1.5)
+    fb.line(x + w * 0.56, horizon + 34, x + w * 0.64, plat, (255, 196, 140), 2, alpha=0.55, caps=False)
+    fb.line(x + w * 0.64, plat, x + w, plat, (255, 196, 140), 2, alpha=0.35, caps=False)
+    # stone terrace slab + lighthouse centered on the flat summit
+    lx = x + w * 0.80
+    fb.fill_rect(lx - 46, plat - 6, 92, 6, (36, 28, 62))
+    fb.line(lx - 46, plat - 6, lx + 46, plat - 6, (255, 200, 150), 2, alpha=0.4, caps=False)
+    _lighthouse(fb, lx, plat - 6, 146, lit=True, beam_left=True, beam_scale=1.45)
     # foreground hill with the traveller walking toward the sun
     hill = [(x, y + h - 34), (x + w * 0.30, y + h - 74), (x + w * 0.58, y + h - 36), (x + w * 0.64, y + h), (x, y + h)]
     fb.polygon(hill, (18, 15, 40))

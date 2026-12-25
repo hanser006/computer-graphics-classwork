@@ -132,10 +132,11 @@ _WIDE_PUNCT = set("·—…‘’“”→←↑↓×√•、。，：；！？
 _ATLAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "glyphs.dat")
 _GLYPHS: dict[tuple[str, int], tuple[int, int, tuple]] = {}
 _REF_TOP: dict[int, int] = {}
+_CHAR_SIZES: dict[str, tuple[int, ...]] = {}
 
 
 def _load_atlas() -> bool:
-    global _GLYPHS, _REF_TOP
+    global _GLYPHS, _REF_TOP, _CHAR_SIZES
     if _GLYPHS:
         return True
     try:
@@ -145,6 +146,10 @@ def _load_atlas() -> bool:
             data = marshal.loads(zlib.decompress(f.read()))
         _GLYPHS = data["glyphs"]
         _REF_TOP = data["ref_top"]
+        by_char: dict[str, list[int]] = {}
+        for ch, size in _GLYPHS:
+            by_char.setdefault(ch, []).append(size)
+        _CHAR_SIZES = {ch: tuple(sorted(szs)) for ch, szs in by_char.items()}
         return bool(_GLYPHS)
     except Exception:
         return False
@@ -189,6 +194,23 @@ def _cjk_glyph(ch: str, size: int):
     if g is not None:
         return g
     W, H = size + max(2, size // 10), int(round(size * 1.32)) + 2
+    # A character that exists at another size must never degrade to '?': scale
+    # the nearest pre-baked glyph's runs to the requested size as a safety net.
+    szs = _CHAR_SIZES.get(ch)
+    if szs:
+        nearest = min(szs, key=lambda s: abs(s - size))
+        bw, bh, runs = _GLYPHS[(ch, nearest)]
+        if not runs:
+            return None if ord(ch) >= 0x4E00 else (W, H, ())
+        ratio = size / float(nearest)
+        scaled = []
+        for ry, c0, ln in runs:
+            sy = int(round(ry * ratio))
+            sx = int(round(c0 * ratio))
+            sl = max(1, int(round(ln * ratio)))
+            if 0 <= sy < H and sx + sl <= W:
+                scaled.append((sy, sx, sl))
+        return (W, H, tuple(scaled))
     return None if ord(ch) >= 0x4E00 else (W, H, ())
 
 

@@ -22,7 +22,9 @@ sys.path.insert(0, HERE)
 from prism.font import _BIG_CJK_FONTS, _SMALL_CJK_FONTS, cjk_pixel_size, is_wide  # noqa: E402
 
 OUT = os.path.join(HERE, "prism", "glyphs.dat")
-SIZES = sorted({cjk_pixel_size(k) for k in range(1, 11)})
+# Cover every physical scale reachable from label scale 1..10 at window scales
+# 0.75..2.0 (largest label scale in code is 8 -> physical 16 at fullscreen -> csize 112).
+SIZES = sorted({cjk_pixel_size(k) for k in range(1, 21)})
 
 
 def pick_font(size: int):
