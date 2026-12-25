@@ -136,7 +136,7 @@ def main(argv=None) -> int:
     state["fb"] = Framebuffer(O.W, O.H)
     view = None
     try:
-        view = GLView(O.W, O.H, "UNFADED LIGHTCONE // 未烬光锥 // 手写光栅化 × OpenGL 3.3",
+        view = GLView(O.W, O.H, "未烬光锥 · UNFADED LIGHTCONE",
                       visible=True, win_size=(win_w, win_h), rebuild=rebuild)
         if args.fullscreen:
             view.toggle_fullscreen()

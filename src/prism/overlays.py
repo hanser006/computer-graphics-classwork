@@ -56,6 +56,7 @@ SETTINGS_FS_BTN = (282, 420, 456, 50)
 
 START_BTN = (490, 562, 300, 50)
 START_SETTINGS_BTN = (540, 518, 200, 36)  # title-screen display settings button
+START_EXIT = (540, 626, 200, 36)          # title-screen exit button
 
 
 def start_btn_center() -> tuple[float, float]:
@@ -67,7 +68,7 @@ CORE_VIEW = (164, 188, 546, 454)
 CORE_BACK = (1010, 104, 100, 36)
 
 RELAY_PANEL = (110, 72, 1060, 656)
-RELAY_BACK = (1030, 94, 100, 36)
+RELAY_BACK = (1030, 104, 100, 36)
 RELAY_GRID = (160, 176, 64, 8, 7)  # x0, y0, cell, cols, rows
 MIRROR_CELLS = [(2, 5), (2, 1), (5, 1)]
 MIRROR_NAMES = "ABC"
@@ -94,8 +95,20 @@ PILLAR_RING_NAMES = ("上环", "中环", "下环")
 PILLAR_COLOR_NAMES = ("青", "琥珀", "米白", "珊瑚")
 
 WIN_PANEL = (190, 105, 900, 590)
-WIN_AGAIN = (350, 606, 300, 48)
-WIN_TITLE = (690, 606, 240, 48)
+WIN_RECORD = (430, 586, 420, 56)          # emotion page: single primary button
+WIN_EMOTION_BACK = (980, 654, 84, 28)     # tiny ESC hint hit area on emotion page
+WIN_AGAIN = (294, 606, 280, 48)
+WIN_TITLE = (590, 606, 240, 48)
+WIN_EXIT = (846, 606, 140, 48)
+
+# Always-visible audio controls at the top-right corner (clear of the top chips,
+# help button and modal back buttons by >= 4 px)
+AUDIO_TOGGLE = (1024, 64, 92, 30)
+AUDIO_SLIDER = (1124, 64, 130, 30)
+
+# Bottom corner HUD cards on the exploration screen
+LOG_CARD = (26, 622, 240, 126)
+JUMP_CARD = (1014, 622, 240, 126)
 
 
 def point_in_rect(px: float, py: float, rect) -> bool:
@@ -131,6 +144,52 @@ def fmt_time(seconds: float) -> str:
 # ---------------------------------------------------------------------------
 # HUD (live, drawn every frame while exploring)
 # ---------------------------------------------------------------------------
+def _hud_card(fb: Framebuffer, rect, title: str, accent) -> tuple[int, int, int, int]:
+    x, y, w, h = rect
+    fb.chamfer_polygon(x, y, w, h, 10, fill=(14, 14, 32), border=(62, 68, 108),
+                       border_width=1, alpha=0.90)
+    fb.fill_rect(x + 12, y + 12, 3, 14, accent)
+    draw_text(fb, x + 22, y + 11, title, T.MUTED, scale=2)
+    draw_divider(fb, x + 12, y + 36, w - 24, (54, 60, 98))
+    return x, y, w, h
+
+
+def draw_corner_cards(fb: Framebuffer, game) -> None:
+    """Symmetric bottom-corner telemetry so the isometric room is framed."""
+    x, y, w, h = _hud_card(fb, LOG_CARD, "EXPR // OBS.DECK", T.CYAN)
+    mode_txt = "航图" if game.mode == "blueprint" else "星海"
+    done = sum(1 for v in game.seals.values() if v)
+    draw_text(fb, x + 14, y + 48, "视图", T.MUTED, scale=2)
+    draw_text(fb, x + 62, y + 48, mode_txt, T.CREAM, scale=2)
+    draw_text(fb, x + 14, y + 72, "校准", T.MUTED, scale=2)
+    draw_text(fb, x + 62, y + 72, f"{done}/3", T.AMBER_BRIGHT if done == 3 else T.CYAN_SOFT, scale=2)
+    # small star-trail motif in the lower-right of the card
+    pts = [(x + 118 + k * 14, y + 108 - 9 * math.sin(k * 0.7)) for k in range(8)]
+    fb.polyline(pts, T.CYAN_DIM, 1, alpha=0.65, caps=False)
+    for k in (1, 4, 6):
+        fb.fill_circle(pts[k][0], pts[k][1], 2, T.CREAM_LIGHT, 0.85)
+
+    x, y, w, h = _hud_card(fb, JUMP_CARD, "跃迁状态 // JUMP", T.AMBER)
+    for i, key in enumerate(("core", "relay", "pillar")):
+        cx = x + 30 + i * 68
+        on = bool(game.seals.get(key))
+        fb.fill_circle(cx, y + 55, 6, T.GREEN if on else (34, 36, 62))
+        fb.circle(cx, y + 55, 6, T.GREEN if on else (92, 92, 128), 1)
+        draw_text(fb, cx + 12, y + 48, ("引擎", "信标", "滤镜")[i],
+                  T.CREAM if on else T.MUTED, scale=2)
+    charge = max(0.0, min(1.0, float(game.portal_open)))
+    bx, by, bw = x + 14, y + 88, w - 28
+    fb.fill_rect(bx, by, bw, 7, (38, 40, 70))
+    fb.fill_rect(bx, by, int(bw * charge), 7, T.AMBER if charge >= 0.95 else T.CYAN)
+    if charge >= 0.95:
+        status = "车门就绪 // 点击传送门"
+    elif charge > 0.0:
+        status = f"车门充能 {int(charge * 100)}%"
+    else:
+        status = "三道校准解锁车门"
+    draw_text(fb, x + 14, y + 103, status, T.AMBER_BRIGHT if charge >= 0.95 else T.MUTED, scale=2)
+
+
 def draw_hud(fb: Framebuffer, game) -> None:
     for key, label in (("halftone", "星海"), ("blueprint", "航图"), ("hint", "提示")):
         x, y, w, h = PILL_RECTS[key]
@@ -151,9 +210,6 @@ def draw_hud(fb: Framebuffer, game) -> None:
         draw_text(fb, x + w // 2, y + 10, label, txt, scale=2, align="center")
         if key == "hint" and active:
             fb.fill_circle(x + 14, y + 17, 3, T.INK)
-
-    # industrial car-number plate in the gap between the mode pills and the chips
-    draw_text(fb, 470, 30, "EXPR // OBS.DECK", (96, 122, 146), scale=2)
 
     for key, label, rect in (("core", "引擎", CHIP_CORE), ("relay", "信标", CHIP_RELAY),
                              ("pillar", "滤镜", CHIP_PILLAR)):
@@ -187,6 +243,7 @@ def draw_hud(fb: Framebuffer, game) -> None:
     draw_text(fb, 22, 779, f"软件光栅化 // {cur[0]}X{cur[1]} // {mode_txt}", T.MUTED, scale=2)
     draw_text(fb, 640, 779, f"用时 {fmt_time(game.elapsed)}", T.CREAM, scale=2, align="center")
     draw_text(fb, 1258, 779, "TAB 模式   H 提示   F1 手册   R 重开", T.MUTED, scale=2, align="right")
+    draw_corner_cards(fb, game)
 
     if game.toast and game.toast_t > 0:
         text = game.toast.upper()
@@ -247,7 +304,6 @@ def build_start(fb: Framebuffer, game) -> None:
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.50)
     px, py, pw, ph = 180, 102, 920, 606
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=24, alpha=1.0)
-    draw_text(fb, px + 34, py + 20, "EXPR // OBS.DECK", (96, 122, 146), scale=2)
     # faint hex emblem behind the title
     for r, rot, col, lw, al in ((104, 0, (44, 104, 136), 2, 0.55), (122, 30, (38, 82, 112), 1, 0.45)):
         pts = [(640 + r * math.cos(math.radians(-90 + rot + 60 * k)), 200 + r * math.sin(math.radians(-90 + rot + 60 * k))) for k in range(6)]
@@ -283,7 +339,13 @@ def build_start(fb: Framebuffer, game) -> None:
             draw_diamond(fb, cx + card_w + gap // 2, cy + card_h // 2, 5, fill=T.AMBER)
 
     draw_text(fb, 640, 472, "[点击] 交互   [TAB] 航图   [F1] 手册", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 636, "按 ENTER 或点击「推开舱门」开始", T.DIM, scale=2, align="center")
+    draw_text(fb, 640, 674, "按 ENTER 或点击「推开舱门」开始", T.DIM, scale=2, align="center")
+    # symmetric corner brackets framing the title panel
+    for bx, tag in ((28, "EXPR // OBS.DECK"), (1076, "LINE // 03")):
+        fb.line(bx, 742, bx + 176, 742, T.CYAN_DIM, 1, alpha=0.55, caps=False)
+        fb.line(bx, 742, bx, 712, T.CYAN_DIM, 1, alpha=0.55, caps=False)
+        draw_diamond(fb, bx + 170, 742, 3, fill=T.AMBER, border=T.INK, width=1)
+        draw_text(fb, bx + 12, 718, tag, T.DIM, scale=2)
 
 
 def draw_start_dynamic(fb: Framebuffer, game) -> None:
@@ -291,6 +353,8 @@ def draw_start_dynamic(fb: Framebuffer, game) -> None:
                 primary=False, color=T.CYAN, scale=2)
     draw_button(fb, *START_BTN, "推开舱门", hovered=(game.hover_button == "start_enter"),
                 primary=True, color=T.CYAN, scale=3)
+    draw_button(fb, *START_EXIT, "退出", hovered=(game.hover_button == "start_exit"),
+                primary=False, color=T.CORAL, scale=2)
 
 
 # ---------------------------------------------------------------------------
@@ -959,18 +1023,33 @@ def draw_confetti(fb: Framebuffer, game) -> None:
             fb.fill_circle(x, y, max(1, size * 0.20), T.WHITE, alpha=tw * 0.8)
 
 
-def build_win(fb: Framebuffer, game) -> None:
+def _build_win_emotion(fb: Framebuffer, game) -> None:
+    """Page 0: quiet emotional landing right after the ending video."""
+    fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.66)
+    px, py, pw, ph = WIN_PANEL
+    draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN_DIM, cut=22, alpha=0.97)
+    draw_text(fb, px + pw - 34, py + 20, "TICKET VERIFIED", (62, 78, 100), scale=2, align="right")
+
+    draw_text(fb, 640, 204, "下一站：群星", T.CREAM_LIGHT, scale=8, align="center")
+    for sx in (390, 890):
+        draw_diamond(fb, sx, 232, 9, fill=T.CYAN, border=T.INK, width=1)
+
+    draw_text(fb, 640, 326, "车厢会积灰，航图会褪色，总有人会在某个站台提前下车。", T.CREAM, scale=3, align="center")
+    draw_text(fb, 640, 374, "但只要还有人愿意修好这台引擎、泡一杯热咖啡，星穹列车就永远不会停下。",
+              T.CYAN_SOFT, scale=3, align="center")
+    draw_text(fb, 640, 462, "愿此行，终抵群星。", T.AMBER_BRIGHT, scale=4, align="center")
+
+
+def _build_win_report(fb: Framebuffer, game) -> None:
+    """Page 1: crisp engineering log with wider spacing and no redundant hints."""
     fb.fill_rect(0, 0, W, H, (8, 8, 22), 0.58)
     px, py, pw, ph = WIN_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.AMBER, cut=22, alpha=0.96)
     draw_text(fb, 640, 132, "观测车厢 // 三道校准完成", T.AMBER, scale=2, align="center")
     draw_text(fb, px + pw - 34, py + 20, "TICKET VERIFIED", (96, 122, 146), scale=2, align="right")
-    draw_text(fb, 640, 162, "下一站：群星", T.CREAM_LIGHT, scale=7, align="center")
-    for sx in (420, 860):
-        draw_diamond(fb, sx, 190, 8, fill=T.CYAN, border=T.INK, width=1)
-    draw_text(fb, 640, 226, "车厢会积灰，航图会褪色，总有人会在某个站台提前下车。", T.CREAM, scale=2, align="center")
-    draw_text(fb, 640, 250, "但只要还有人愿意修好这台引擎、泡一杯热咖啡，星穹列车就永远不会停下。", T.CYAN_SOFT, scale=2, align="center")
-    draw_divider(fb, 260, 280, 760, T.AMBER)
+    draw_text(fb, 640, 164, "航行记录", T.CREAM_LIGHT, scale=7, align="center")
+    for sx in (488, 792):
+        draw_diamond(fb, sx, 192, 8, fill=T.CYAN, border=T.INK, width=1)
 
     mode_txt = "航图模式" if game.mode == "blueprint" else "星海模式"
     stats = [
@@ -980,16 +1059,16 @@ def build_win(fb: Framebuffer, game) -> None:
         ("色环旋转", str(game.stats.get("ring_spins", 0))),
         ("最终视图", mode_txt),
     ]
-    card_w, gap = 152, 18
+    card_w, gap = 158, 18
     x0 = (W - (5 * card_w + 4 * gap)) // 2
     for i, (label, value) in enumerate(stats):
         cx = x0 + i * (card_w + gap)
-        cy = 294
-        fb.chamfer_polygon(cx, cy, card_w, 104, 10, fill=T.CARD, border=T.PANEL_EDGE, border_width=2, alpha=0.96)
-        draw_text(fb, cx + card_w // 2, cy + 12, label, T.MUTED, scale=2, align="center")
+        cy = 268
+        fb.chamfer_polygon(cx, cy, card_w, 112, 10, fill=T.CARD, border=T.PANEL_EDGE, border_width=2, alpha=0.96)
+        draw_text(fb, cx + card_w // 2, cy + 14, label, T.MUTED, scale=2, align="center")
         vs = 3 if len(value) <= 6 else 2
-        draw_text(fb, cx + card_w // 2, cy + (44 if vs == 3 else 54), value, T.CREAM_LIGHT, scale=vs, align="center")
-        fb.fill_circle(cx + card_w // 2, cy + 94, 3, T.AMBER if i == 0 else T.CYAN)
+        draw_text(fb, cx + card_w // 2, cy + (48 if vs == 3 else 58), value, T.CREAM_LIGHT, scale=vs, align="center")
+        fb.fill_circle(cx + card_w // 2, cy + 100, 3, T.AMBER if i == 0 else T.CYAN)
 
     # dynamic remark based on total calibration steps (optimal route is 22)
     steps = int(game.stats["core_steps"]) + int(game.stats["mirror_flips"]) + int(game.stats.get("ring_spins", 0))
@@ -999,19 +1078,62 @@ def build_win(fb: Framebuffer, game) -> None:
     else:
         comment = "多试了几次也没关系。本来就没有谁能一次就找准新航线。"
         ccol = T.CYAN_SOFT
-    draw_text(fb, 640, 424, comment, ccol, scale=2, align="center")
-    draw_text(fb, 640, 452, "这节车厢里的每一个像素，都出自手写算法。", T.CREAM, scale=2, align="center")
-    draw_text(fb, 640, 478, "Bresenham // 中点 // 扫描线 // 裁剪 // 变换", T.CYAN_SOFT, scale=2, align="center")
+    draw_text(fb, 640, 412, comment, ccol, scale=2, align="center")
+    draw_divider(fb, 250, 450, 780, (96, 86, 120))
+    draw_text(fb, 640, 472, "这节车厢里的每一个像素，都出自手写算法。", T.CREAM, scale=2, align="center")
+    draw_text(fb, 640, 500, "BRESENHAM // 中点 // 扫描线 // 裁剪 // 变换", T.CYAN_SOFT, scale=2, align="center")
     bounces = game.relay["trace"].get("bounces", 3) if game.relay["trace"] else 3
-    draw_text(fb, 640, 506, f"校准 3/3   //   光束反射 {bounces} 次   //   引擎已锁定", T.MUTED, scale=2, align="center")
-    draw_text(fb, 640, 670, "R 再玩一次   //   ESC 返回标题", T.MUTED, scale=2, align="center")
+    draw_text(fb, 640, 528, f"校准 3/3   //   光束反射 {bounces} 次   //   引擎已锁定", T.MUTED, scale=2, align="center")
+
+
+def build_win(fb: Framebuffer, game) -> None:
+    if getattr(game, "win_page", 0) == 0:
+        _build_win_emotion(fb, game)
+    else:
+        _build_win_report(fb, game)
 
 
 def draw_win_dynamic(fb: Framebuffer, game) -> None:
+    if getattr(game, "win_page", 0) == 0:
+        draw_button(fb, *WIN_RECORD, "查看航行记录 [Space]",
+                    hovered=(game.hover_button == "win_record"), primary=True, color=T.AMBER, scale=3)
+        draw_text(fb, WIN_EMOTION_BACK[0] + WIN_EMOTION_BACK[2] - 6, WIN_EMOTION_BACK[1] + 7,
+                  "ESC 返回标题", T.DIM, scale=1, align="right")
+        return
     draw_win_streaks(fb, game)
-    draw_confetti(fb, game)
     draw_button(fb, *WIN_AGAIN, "再玩一次 [R]", hovered=(game.hover_button == "win_again"), primary=True, color=T.AMBER, scale=2)
     draw_button(fb, *WIN_TITLE, "返回标题 [ESC]", hovered=(game.hover_button == "win_title"), primary=False, color=T.CYAN, scale=2)
+    draw_button(fb, *WIN_EXIT, "退出", hovered=(game.hover_button == "win_exit"), primary=False, color=T.CORAL, scale=2)
+
+
+# ---------------------------------------------------------------------------
+# Persistent top-right music bar (drawn on every screen)
+# ---------------------------------------------------------------------------
+def draw_audio_bar(fb: Framebuffer, game) -> None:
+    bgm = getattr(game, "bgm", None)
+    if bgm is None or game.state in ("ending_video", "ending", "won"):
+        return
+    tx, ty, tw, th = AUDIO_TOGGLE
+    sx, sy, sw, sh = AUDIO_SLIDER
+    fb.chamfer_polygon(tx - 8, ty - 3, (sx + sw) - (tx - 8) + 8, th + 6, 8,
+                       fill=(14, 14, 30), border=(72, 78, 118), border_width=1, alpha=0.94)
+
+    on = bool(bgm.enabled)
+    hover_t = (game.hover_button == "bgm_toggle")
+    draw_pill(fb, tx, ty, tw, th, fill=(34, 62, 82) if hover_t else (26, 52, 70),
+              alpha=0.96, border=T.CYAN if on else (104, 98, 144), border_width=2)
+    draw_text(fb, tx + tw // 2, ty + 8, "音乐 开" if on else "音乐 关",
+              T.CREAM_LIGHT if on else T.MUTED, scale=2, align="center")
+
+    draw_text(fb, sx + 6, sy + 8, "音量", T.MUTED, scale=2)
+    track_x, track_y, track_w = sx + 40, sy + 14, sw - 52
+    fb.fill_rect(track_x, track_y, track_w, 4, (54, 58, 92))
+    knob_x = track_x + track_w * max(0.0, min(1.0, float(bgm.volume)))
+    fb.fill_rect(track_x, track_y, max(0, int(knob_x - track_x)), 4, T.CYAN if on else (92, 96, 128))
+    hover_s = (game.hover_button == "bgm_slider") or getattr(game, "dragging_volume", False)
+    fb.fill_circle(knob_x, track_y + 2, 6 if hover_s else 5,
+                   T.CREAM_LIGHT if hover_s else T.CYAN, 0.95)
+    fb.circle(knob_x, track_y + 2, 6 if hover_s else 5, T.INK, 1)
 
 
 # ---------------------------------------------------------------------------

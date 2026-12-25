@@ -8,7 +8,7 @@ set "PY=%~dp0.venv\Scripts\python.exe"
 if exist "%~dp0..\extend\glfw\glfw3.dll" if exist "%LOCAL_PY%" set "PY=%LOCAL_PY%"
 if not "%PY%"=="%LOCAL_PY%" goto :venv
 set "PYTHONPATH=%~dp0..\extend;%PYTHONPATH%"
-"%PY%" -c "import numpy, OpenGL, glfw" >nul 2>nul
+"%PY%" -c "import numpy, OpenGL, glfw, pygame" >nul 2>nul
 if not errorlevel 1 goto :launch
 
 rem Standard path: project-local .venv created with Python 3.12 (fallback 3.13/3.11/py -3)
@@ -30,7 +30,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-"%PY%" -c "import numpy, OpenGL, glfw, PIL" >nul 2>nul
+"%PY%" -c "import numpy, OpenGL, glfw, PIL, pygame, cv2" >nul 2>nul
 if not errorlevel 1 goto :launch
 echo [UNFADED LIGHTCONE] Installing dependencies into .venv ...
 "%PY%" -m pip install --disable-pip-version-check -r requirements.txt

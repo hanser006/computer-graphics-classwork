@@ -24,7 +24,8 @@ This repository collects my Computer Graphics course project: **UNFADED LIGHTCON
   3. *Star-sea Filter (Prism Pillar)* — spin three rune rings (`1`/`2`/`3` or click) around the central column to match the wall pennant order (cyan / amber / cream); rings wrap around the shaft with proper front/back occlusion.
 - **Story & UI**: 4-page prologue and 3-page epilogue set on the Astral Express observation car (a red-haired navigator's repair log, a hand-pour coffee cup, an old star chart and the final three calibrations), plus the summary page *Next Stop: The Stars*, with 7 illustrations drawn purely from primitives (no image assets); simplified title screen (icon cards + start/display-settings buttons), HUD with three calibration badges, hint system, survival manual, star-sea / star-chart mode toggle, clean sci-fi chamfered panels, enlarged story navigation buttons, and a dynamic remark on the summary page based on total calibration steps.
 - **Controls**: mouse click to interact; `TAB` toggle star-sea/star-chart, `H` hint, `F1` manual, `F2` resolution, `F11` fullscreen, `R` restart, `ESC` leave fullscreen first (in fullscreen on title/room) or back/skip. IME stays in English mode on the game window so hotkeys are never swallowed by Chinese candidate popups.
-- **Quality assurance**: 73 automated unit tests plus an OpenGL readback verification (`--gl-test`).
+- **Audio & ending video**: BGM `src/bgm/下一站.mp3` starts on "开始" with a top-right on/off switch and draggable volume slider (persisted); the portal opens a 35.67 s ending film `src/bgm/启行.mp4` (UI-free, BGM ducked to 10%, skippable) with automatic fallback to the 3-page epilogue, then a two-page victory: emotional landing *Next Stop: The Stars* and engineering voyage log.
+- **Quality assurance**: 78 automated unit tests, an 11-step headless acceptance run, plus an OpenGL readback verification (`--gl-test`).
 
 ### Repository Layout
 
@@ -37,22 +38,23 @@ All game source lives in **`src/`** (see [`src/README.md`](src/README.md) for fu
     ├── main.py               # Entry point (game / --gl-test / --windowed)
     ├── play.bat              # One-click Windows launcher
     ├── requirements.txt
-    ├── prism/                # Rasterizer, transforms, font, room, story, UI, game, OpenGL view, glyphs.dat
-    ├── tests/                # 73 automated tests
+    ├── prism/                # Rasterizer, transforms, font, room, story, UI, audio, video, game, OpenGL view, glyphs.dat
+    ├── bgm/                  # BGM (下一站.mp3), ending video (启行.mp4) and extracted audio track
+    ├── tests/                # 78 automated tests
     ├── tools/                # Screenshot, glyph-atlas and full-flow acceptance scripts
     └── docs/                 # Gameplay guide and screenshots
 ```
 
 ### Quick Start
 
-Requires Python 3.10+ (3.12 recommended), `numpy`, `PyOpenGL`, `glfw`, and an OpenGL 3.3 Core capable GPU driver (`Pillow` is used only by dev tools and tests; gameplay never loads it). Double-click `src/play.bat`: it auto-creates a project `.venv` via `py -3.12` when system Python lacks dependencies, so you do not depend on the PATH `python` (which may be 3.7/3.14).
+Requires Python 3.10+ (3.12 recommended), `numpy`, `PyOpenGL`, `glfw`, `pygame` (BGM/video audio) and `opencv-python-headless` (ending video), plus an OpenGL 3.3 Core capable GPU driver (`Pillow` is used only by dev tools and tests; gameplay never loads it). Double-click `src/play.bat`: it auto-creates a project `.venv` via `py -3.12` when system Python lacks dependencies, so you do not depend on the PATH `python` (which may be 3.7/3.14).
 
 ```bash
 cd src
 pip install -r requirements.txt
 python main.py                       # launch the game (or double-click play.bat)
 python main.py --gl-test             # render one frame and verify OpenGL readback
-python -m unittest discover -s tests # run 73 automated tests
+python -m unittest discover -s tests # run 78 automated tests
 python tools/acceptance.py             # run full end-to-end acceptance flow
 ```
 
@@ -159,3 +161,12 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 ### 2026-12-25 12:12 — Author: hanser006
 
 50. **Stabilize per-screen timing test** — best-of-3 render timing with load-tolerant bounds avoids single-frame OS jitter on slower machines (`src/tests/test_gameplay.py`).
+
+### 2026-12-25 18:10 — Author: hanser006
+
+51. **BGM & top-right audio controls** — `下一站.mp3` loops from the start click with a music on/off switch and draggable volume slider persisted to `%APPDATA%\UnfadedLightcone\bgm.json`, silent fallback without pygame (`src/prism/audio.py`, `src/prism/overlays.py`, `src/prism/glview.py`, `src/bgm/下一站.mp3`).
+52. **35.67 s ending film with static fallback** — OpenCV decodes `启行.mp4` letterboxed into the framebuffer with extracted audio; UI-free playback, BGM ducked to 10%, `ESC`/`Space`/`Enter`/click or EOF enters the summary, missing video/codec falls back to the 3-page epilogue (`src/prism/video.py`, `src/prism/game.py`, `src/bgm/`).
+53. **Two-page victory & title exit** — `won` splits into a quiet emotional landing page and a crisp voyage-log page; title screen gains an exit button; audio controls hidden on all ending screens; window title shortened to `未烬光锥 · UNFADED LIGHTCONE` (`src/prism/overlays.py`, `src/prism/game.py`, `src/main.py`).
+54. **HUD layout polish** — audio bar separated from top chips/help/back buttons, symmetric bottom corner telemetry cards, `EXPR // OBS.DECK` relocated to bottom-left, glyph atlas extended to 573 chars (`src/prism/overlays.py`, `src/prism/glyphs.dat`).
+55. **Fix premature video EOF on 60 Hz displays** — cache the last decoded frame when 30 fps frame index repeats instead of treating it as end-of-stream (`src/prism/video.py`).
+56. **Tests, screenshots & docs** — 78 unit tests (incl. BGM ducking, video fallback, repeated-frame regression) and 11-step acceptance pass; screenshots regenerated, READMEs/gameplay guide/requirements/launcher updated (`src/tests/`, `src/tools/`, `src/docs/`, `src/requirements.txt`, `src/play.bat`).

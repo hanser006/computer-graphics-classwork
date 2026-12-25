@@ -290,7 +290,9 @@ def make_game_shots() -> None:
     shot("08_portal_open.png")
     _press(game, glfw.KEY_H)
 
-    # 09 epilogue (3 pages) then the victory summary
+    # 09 epilogue (3 pages) then the two-page victory summary
+    from prism.video import EndingVideo
+    EndingVideo.ENABLED = False                   # document the static fallback path
     game.on_mouse_down(*room.P.project(0.0, PORTAL_Y, PORTAL_Z))
     assert game.state == "ending", game.state
     for i in range(3):
@@ -298,7 +300,11 @@ def make_game_shots() -> None:
         shot(f"09{'abc'[i]}_epilogue_{i + 1}.png")
         _press(game, glfw.KEY_SPACE)
         _advance(game, 0.2)
-    assert game.state == "won", game.state
+    assert game.state == "won" and game.win_page == 0, game.state
+    _advance(game, 0.55)
+    shot("09_win_emotion.png")
+    _press(game, glfw.KEY_SPACE)
+    assert game.win_page == 1
     _advance(game, 0.55)
     shot("09_win.png")
 

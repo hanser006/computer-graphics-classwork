@@ -24,6 +24,9 @@ from prism.room import (  # noqa: E402
     CORE_XY, CORE_Z, PILLAR_XY, PILLAR_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer,
 )
 from prism.transform import IsoProjector  # noqa: E402
+from prism.video import EndingVideo  # noqa: E402
+
+EndingVideo.ENABLED = False  # acceptance always checks the static epilogue fallback
 
 
 def main() -> int:
@@ -135,11 +138,14 @@ def main() -> int:
         assert game.story_page == page
         press(glfw.KEY_SPACE)
         press(glfw.KEY_SPACE)
-    assert game.state == "won", game.state
+    assert game.state == "won" and game.win_page == 0, game.state
     advance(0.2)
-    ok("epilogue 3 pages -> summary")
+    ok("epilogue 3 pages -> emotional page")
 
-    # 9. Replay from summary
+    # 9. Two-page summary -> replay
+    press(glfw.KEY_SPACE)
+    assert game.win_page == 1
+    ok("emotional page -> voyage log")
     press(glfw.KEY_R)
     assert game.state == "playing"
     assert game.seals == {"core": False, "relay": False, "pillar": False}

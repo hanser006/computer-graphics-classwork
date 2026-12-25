@@ -9,9 +9,12 @@ import glfw
 from . import overlays as O
 from . import story as S
 from . import theme as T
+from .audio import BGM
+from .video import EndingVideo
 from .overlays import (
-    CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID, MIRROR_CELLS,
-    MIRROR_ORIENTS, SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
+    AUDIO_SLIDER, AUDIO_TOGGLE, CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID,
+    MIRROR_CELLS, MIRROR_ORIENTS, SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, START_EXIT,
+    WIN_AGAIN, WIN_TITLE, WIN_EXIT, WIN_RECORD, WIN_EMOTION_BACK,
     SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS, START_SETTINGS_BTN,
     PILLAR_BACK, PILLAR_RINGS, PILLAR_TARGET,
     cell_center, grid_rect, mirror_center, point_in_circle, point_in_rect,
@@ -57,6 +60,10 @@ class Game:
         self.mouse = (640.0, 400.0)
         self.should_quit = False
         self.confetti_rng = random.Random(7)
+        self.bgm = BGM()
+        self.video = EndingVideo()
+        self.video_t = 0.0
+        self.dragging_volume = False
         self._scratch: Framebuffer | None = None
         self.reset_round("start")
 
@@ -83,6 +90,7 @@ class Game:
             "close_timer": 0.0, "just_solved": False,
         }
         self.portal_open = 0.0
+        self.win_page = 0
         self.story_page = 0
         self.story_t = 0.0
         self.story_reveal = False
@@ -113,6 +121,7 @@ class Game:
         return S.INTRO_PAGES if self.state == "intro" else S.ENDING_PAGES
 
     def _enter_intro(self) -> None:
+        self.bgm.start()
         self.state = "intro"
         self.started = False
         self.story_page = 0
@@ -124,7 +133,34 @@ class Game:
         self.ui_cache = None
         self._update_hover()
 
+    def _enter_ending_video(self) -> None:
+        """Play the ending film; fall back to the three illustrated pages."""
+        if not self.video.open():
+            self._enter_ending()
+            return
+        self.state = "ending_video"
+        self.video_t = 0.0
+        self.hover = None
+        self.hover_button = None
+        self.hover_mirror = None
+        self.dragging_volume = False
+        self.bgm.duck(0.10)
+        self.video.play_audio()
+
+    def _finish_video(self) -> None:
+        self.video.stop_audio()
+        self.video.close()
+        self.bgm.unduck()
+        self._win()
+
+    def shutdown(self) -> None:
+        self.video.stop_audio()
+        self.video.close()
+        self.bgm.unduck()
+        self.bgm.stop()
+
     def _enter_ending(self) -> None:
+        self.dragging_volume = False
         self.state = "ending"
         self.story_page = 0
         self.story_t = 0.0
@@ -179,7 +215,9 @@ class Game:
             self._win()
 
     def _win(self) -> None:
+        self.dragging_volume = False
         self.state = "won"
+        self.win_page = 0
         self.hover = None
         self.hover_button = None
         self.hover_mirror = None
@@ -415,7 +453,7 @@ class Game:
 
     def _click_portal(self) -> None:
         if self.portal_open >= 0.95:
-            self._enter_ending()
+            self._enter_ending_video()
             return
         if self.seals["core"] and self.seals["relay"] and self.seals["pillar"]:
             self.notify("跃迁车门正在充能……", 2.0)
@@ -435,6 +473,11 @@ class Game:
             self.elapsed += dt
         if self.state in ("intro", "ending"):
             self.story_t += dt
+        if self.state == "ending_video":
+            self.video_t += dt
+            if self.video_t >= self.video.duration:
+                self._finish_video()
+                return
         for i in range(3):
             if self.relay["flash"][i] > 0:
                 self.relay["flash"][i] = max(0.0, self.relay["flash"][i] - dt / 0.35)
@@ -477,17 +520,31 @@ class Game:
         self.hover_button = None
         self.hover_mirror = None
         self.hover_ring = None
+        if self.state == "ending_video":
+            return
+        if self.state not in ("ending", "won"):
+            if point_in_rect(x, y, AUDIO_TOGGLE):
+                self.hover_button = "bgm_toggle"
+                return
+            if point_in_rect(x, y, AUDIO_SLIDER):
+                self.hover_button = "bgm_slider"
+                return
         if self.state in ("intro", "ending"):
             if point_in_rect(x, y, S.STORY_NEXT):
                 self.hover_button = "story_next"
             elif point_in_rect(x, y, S.STORY_SKIP):
                 self.hover_button = "story_skip"
+            elif (self.state == "ending" and self.story_page == len(S.ENDING_PAGES) - 1
+                  and point_in_rect(x, y, S.STORY_EXIT)):
+                self.hover_button = "story_exit"
             return
         if self.state == "start":
             if point_in_rect(x, y, START_BTN):
                 self.hover_button = "start_enter"
             elif point_in_rect(x, y, START_SETTINGS_BTN):
                 self.hover_button = "start_settings"
+            elif point_in_rect(x, y, START_EXIT):
+                self.hover_button = "start_exit"
             return
         if self.state == "playing":
             for key in PILL_RECTS:
@@ -556,27 +613,63 @@ class Game:
                 self.hover_button = "settings_close"
             return
         if self.state == "won":
+            if self.win_page == 0:
+                if point_in_rect(x, y, WIN_EMOTION_BACK):
+                    self.hover_button = "win_emotion_back"
+                else:
+                    self.hover_button = "win_record"
+                return
             if point_in_rect(x, y, WIN_AGAIN):
                 self.hover_button = "win_again"
             elif point_in_rect(x, y, WIN_TITLE):
                 self.hover_button = "win_title"
+            elif point_in_rect(x, y, WIN_EXIT):
+                self.hover_button = "win_exit"
 
     # ------------------------------------------------------------------ input
     def on_mouse_move(self, x: float, y: float) -> None:
         self.mouse = (max(0.0, min(O.W - 1.0, float(x))), max(0.0, min(O.H - 1.0, float(y))))
         self._update_hover()
 
+    def _set_volume_from_x(self, x: float) -> None:
+        _sx, _sy, sw, _sh = AUDIO_SLIDER
+        track_x, track_w = _sx + 40, sw - 52
+        self.bgm.set_volume((x - track_x) / max(1.0, float(track_w)))
+
+    def on_mouse_up(self, x: float, y: float, button: int = 0) -> None:
+        if button == 0:
+            if self.dragging_volume:
+                self._set_volume_from_x(x)
+            self.dragging_volume = False
+            self.on_mouse_move(x, y)
+
     def on_mouse_down(self, x: float, y: float, button: int = 0) -> None:
         if button != 0:
             return
         self.on_mouse_move(x, y)
+        if self.state == "ending_video":
+            self._finish_video()
+            return
+        if self.hover_button == "bgm_toggle":
+            self.bgm.toggle()
+            return
+        if self.hover_button == "bgm_slider":
+            self._set_volume_from_x(x)
+            self.dragging_volume = True
+            return
         if self.state == "start":
             if self.hover_button == "start_settings":
                 self._open_settings()
             elif self.hover_button == "start_enter":
                 self._enter_intro()
+            elif self.hover_button == "start_exit":
+                self.shutdown()
+                self.should_quit = True
         elif self.state in ("intro", "ending"):
-            if self.hover_button == "story_skip":
+            if self.hover_button == "story_exit":
+                self.bgm.stop()
+                self.should_quit = True
+            elif self.hover_button == "story_skip":
                 self._story_skip()
             else:
                 self._story_advance()
@@ -639,14 +732,36 @@ class Game:
             elif self.hover_button == "settings_close":
                 self._close_settings()
         elif self.state == "won":
-            if self.hover_button == "win_again":
+            if self.win_page == 0:
+                if self.hover_button == "win_emotion_back":
+                    self.reset_round("start")
+                else:
+                    self.win_page = 1
+                    self.ui_epoch += 1
+                    self.ui_cache = None
+                    self._update_hover()
+            elif self.hover_button == "win_again":
                 self.reset_round("playing")
             elif self.hover_button == "win_title":
                 self.reset_round("start")
+            elif self.hover_button == "win_exit":
+                self.bgm.stop()
+                self.should_quit = True
 
     def on_key(self, key: int, action: int, mods: int = 0) -> None:
         if action != glfw.PRESS:
             return
+        if self.state == "ending_video":
+            if key in (glfw.KEY_ESCAPE, glfw.KEY_SPACE, glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
+                self._finish_video()
+            return
+        if self.state == "won" and self.win_page == 0:
+            if key in (glfw.KEY_SPACE, glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
+                self.win_page = 1
+                self.ui_epoch += 1
+                self.ui_cache = None
+                self._update_hover()
+                return
         # Global keys
         if key == glfw.KEY_F1:
             if self.state == "help":
@@ -742,7 +857,7 @@ class Game:
         if self.state in ("relay", "pillar"):
             solved = bool(self.seals.get(self.state))
         page = self.story_page if self.state in ("intro", "ending") else 0
-        return (self.ui_epoch, self.state, solved, page)
+        return (self.ui_epoch, self.state, solved, page, self.win_page if self.state == "won" else 0)
 
     def _ensure_ui_cache(self) -> None:
         key = self._ui_key()
@@ -772,6 +887,11 @@ class Game:
         return self._scratch
 
     def render(self, fb: Framebuffer) -> None:
+        if self.state == "ending_video":
+            # Pure video: no HUD, no audio bar, no skip button.
+            if not self.video.render_frame(fb, self.video_t):
+                self._finish_video()
+            return
         if self.state in ("intro", "ending", "start", "core", "relay", "pillar", "help", "won", "settings"):
             self._ensure_ui_cache()
             # Render dynamic elements into a scratch frame first.  A single
@@ -791,8 +911,10 @@ class Game:
                 }[self.state]
                 dynamic(work, self)
             fb.copy_from(work)
+            O.draw_audio_bar(fb, self)
             return
         if self.room is not None:
             self.room.render(fb, self)
         if self.state == "playing":
             O.draw_hud(fb, self)
+        O.draw_audio_bar(fb, self)

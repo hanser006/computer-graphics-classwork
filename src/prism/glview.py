@@ -620,14 +620,19 @@ class GLView:
         @_safe
         def on_cursor(_win, x, y):
             fx, fy = to_fb(x, y)
+            if getattr(game, "dragging_volume", False):
+                game._set_volume_from_x(fx)
             game.on_mouse_move(fx, fy)
 
         @_safe
         def on_mouse(_win, button, action, _mods):
-            if button == glfw.MOUSE_BUTTON_LEFT and action == glfw.PRESS:
+            if button == glfw.MOUSE_BUTTON_LEFT and action in (glfw.PRESS, glfw.RELEASE):
                 x, y = glfw.get_cursor_pos(self.win)
                 fx, fy = to_fb(x, y)
-                game.on_mouse_down(fx, fy, 0)
+                if action == glfw.PRESS:
+                    game.on_mouse_down(fx, fy, 0)
+                else:
+                    game.on_mouse_up(fx, fy, 0)
 
         @_safe
         def on_maximize(_win, maximized):
@@ -754,6 +759,14 @@ class GLView:
                     self.present(fb)
                 except Exception:
                     pass
+        try:
+            shutdown = getattr(game, "shutdown", None)
+            if shutdown is not None:
+                shutdown()
+            else:
+                game.bgm.stop()
+        except Exception:
+            pass
         self.close()
 
     def close(self) -> None:

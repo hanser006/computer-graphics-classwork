@@ -33,6 +33,7 @@ CPS = 26.0                           # typewriter characters per second
 
 STORY_NEXT = (1036, 722, 168, 46)
 STORY_SKIP = (900, 722, 124, 46)
+STORY_EXIT = (760, 722, 124, 46)
 
 BODY = (240, 232, 222)
 DIMTXT = (150, 140, 172)
@@ -986,6 +987,9 @@ def draw_story_dynamic(fb: Framebuffer, game, page: StoryPage, index: int, total
         fb.fill_rect(0, 0, W, H, (6, 5, 14), alpha=1.0 - fade)
 
     # navigation
+    if mode == "ending" and index == total - 1:
+        draw_button(fb, *STORY_EXIT, "退出", hovered=(game.hover_button == "story_exit"),
+                    primary=False, color=T.CORAL, scale=3)
     draw_button(fb, *STORY_SKIP, "跳过", hovered=(game.hover_button == "story_skip"), primary=False, scale=3)
     draw_button(fb, *STORY_NEXT, next_label(mode, index), hovered=(game.hover_button == "story_next"),
                 primary=True, color=accent, scale=3)

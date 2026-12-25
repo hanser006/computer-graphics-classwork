@@ -2,6 +2,7 @@
 input handlers (mouse clicks / key presses), plus puzzle-solvability checks."""
 from __future__ import annotations
 
+import importlib.util
 import itertools
 import os
 import sys
@@ -22,6 +23,9 @@ from prism.game import (
 )
 from prism.raster import Framebuffer
 from prism.room import CORE_XY, CORE_Z, PILLAR_XY, PILLAR_Z, PORTAL_Y, PORTAL_Z, RELAY_XY, RELAY_Z, RoomRenderer
+from prism.video import EndingVideo
+
+EndingVideo.ENABLED = False  # unit tests exercise the static epilogue fallback
 
 
 class GameplayTest(unittest.TestCase):
@@ -165,7 +169,10 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(g.state, "won")
         self.assertGreater(len(g.confetti), 50)
 
-        # --- Victory screen buttons
+        # --- Victory screen: emotion page -> report page -> buttons
+        self.assertEqual(g.win_page, 0)
+        self.click(*O.WIN_RECORD[:2])
+        self.assertEqual(g.win_page, 1)
         self.click(*O.WIN_AGAIN[:2])
         self.assertEqual(g.state, "playing")
         self.assertFalse(g.seals["core"] or g.seals["relay"] or g.seals["pillar"])
@@ -178,6 +185,7 @@ class GameplayTest(unittest.TestCase):
         g = self.game
         g.reset_round("won")
         g.confetti = []
+        self.click(*O.WIN_RECORD[:2])
         self.click(O.WIN_TITLE[0] + 5, O.WIN_TITLE[1] + 5)
         self.assertEqual(g.state, "start")
 
@@ -436,11 +444,23 @@ class GameplayTest(unittest.TestCase):
         self.assertIn("开始校准", labels)
         self.assertIn("驶向群星", labels)
 
-    def test_won_screen_enter_restarts(self):
+    def test_won_screen_two_pages(self):
         g = self.game
         g.reset_round("won")
-        self.press(glfw.KEY_ENTER)
+        self.assertEqual(g.win_page, 0)
+        self.press(glfw.KEY_SPACE)
+        self.assertEqual(g.win_page, 1)
+        g.reset_round("won")
+        self.click(640, 400)                       # any click on the emotion page advances
+        self.assertEqual(g.win_page, 1)
+        self.press(glfw.KEY_R)                     # on report page R restarts
         self.assertEqual(g.state, "playing")
+
+    def test_start_screen_exit_button(self):
+        g = self.game
+        x, y, w, h = O.START_EXIT
+        self.click(x + w / 2, y + h / 2)
+        self.assertTrue(g.should_quit)
 
     def test_start_screen_ignores_mouse_buttons(self):
         g = self.game
@@ -906,6 +926,9 @@ class GameplayTest(unittest.TestCase):
             shot(f"ending_{i + 1}_reveal")
             self.press(glfw.KEY_SPACE)
         self.assertEqual(g.state, "won")
+        shot("won_emotion")
+        self.press(glfw.KEY_SPACE)
+        self.assertEqual(g.win_page, 1)
         shot("won_cold")
         self.advance(0.2)
         shot("won_anim")
@@ -956,6 +979,63 @@ class GameplayTest(unittest.TestCase):
             O.draw_core_dynamic = original
         g.render(self.fb)
         self.assertTrue((self.fb.px == good).all(), "next frame must recover cleanly")
+
+
+class EndingVideoTest(unittest.TestCase):
+    def setUp(self):
+        self.game = Game(RoomRenderer())
+        self.fb = Framebuffer(O.W, O.H)
+
+    def tearDown(self):
+        self.game.shutdown()
+        EndingVideo.ENABLED = False
+
+    def test_fallback_when_disabled_or_missing(self):
+        EndingVideo.ENABLED = False
+        self.game.portal_open = 1.0
+        self.game._click_portal()
+        self.assertEqual(self.game.state, "ending")
+        EndingVideo.ENABLED = True
+        self.game.video.video_path = "does-not-exist.mp4"
+        self.game.portal_open = 1.0
+        self.game._click_portal()
+        self.assertEqual(self.game.state, "ending")
+
+    @unittest.skipUnless(importlib.util.find_spec("cv2"), "opencv not installed")
+    def test_video_ducks_bgm_hides_ui_and_skips(self):
+        EndingVideo.ENABLED = True
+        self.game.bgm.volume = 0.6
+        self.game.portal_open = 1.0
+        self.game._click_portal()
+        self.assertEqual(self.game.state, "ending_video")
+        self.assertAlmostEqual(self.game.bgm.volume, 0.06, places=3)  # 10% duck
+        with unittest.mock.patch.object(O, "draw_audio_bar") as bar:
+            self.assertTrue(self.game.video.render_frame(self.fb, 1.0))
+            bar.assert_not_called()
+        self.game.on_key(glfw.KEY_ESCAPE, glfw.PRESS)
+        self.assertEqual(self.game.state, "won")
+        self.assertAlmostEqual(self.game.bgm.volume, 0.6, places=3)
+
+    @unittest.skipUnless(importlib.util.find_spec("cv2"), "opencv not installed")
+    def test_repeated_frame_index_is_not_eof(self):
+        """60 Hz display refreshes reuse a 30 fps frame instead of ending the film."""
+        EndingVideo.ENABLED = True
+        self.game.portal_open = 1.0
+        self.game._click_portal()
+        for _ in range(60):
+            self.game.update(0.016)
+            self.assertTrue(self.game.video.render_frame(self.fb, self.game.video_t))
+        self.assertEqual(self.game.state, "ending_video")
+
+    @unittest.skipUnless(importlib.util.find_spec("cv2"), "opencv not installed")
+    def test_video_auto_advances_at_eof(self):
+        EndingVideo.ENABLED = True
+        self.game.portal_open = 1.0
+        self.game._click_portal()
+        self.assertEqual(self.game.state, "ending_video")
+        self.game.video_t = self.game.video.duration + 0.1
+        self.game.update(0.01)
+        self.assertEqual(self.game.state, "won")
 
 
 if __name__ == "__main__":
