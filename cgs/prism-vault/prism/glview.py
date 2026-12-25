@@ -129,6 +129,7 @@ class GLView:
         # toggle counter that can get out of sync with the real window).
         self._pending_res: tuple[int, int] | None = None
         self._pending_fs_target: bool | None = None
+        self._ime_dirty = False
         self._scale = self._win_size[0] / self.fb_w
         self._glfw_error = ""
         from .raster import Framebuffer
@@ -340,6 +341,14 @@ class GLView:
 
     def _apply_pending(self) -> None:
         """Apply queued display changes outside any GLFW callback."""
+        # IME calls are also deferred to the frame boundary: invoking IMM32 from
+        # inside WM_SETFOCUS (the GLFW focus callback) can block the main thread.
+        if getattr(self, "_ime_dirty", False):
+            self._ime_dirty = False
+            try:
+                self._disable_ime()
+            except Exception:
+                pass
         pending_res, self._pending_res = self._pending_res, None
         pending_target = getattr(self, "_pending_fs_target", None)
         self._pending_fs_target = None
@@ -598,10 +607,10 @@ class GLView:
 
         @_safe
         def on_focus(_win, focused):
-            # Coming back from Alt+Tab / clicking into the window: ensure Chinese IME
-            # stays in English mode so H/R/W/D and 1/2/3 never open candidate popups.
+            # Only set a flag here; the actual IMM32 call runs at the next frame
+            # boundary (never inside a GLFW/WM_SETFOCUS callback).
             if focused:
-                self._disable_ime()
+                self._ime_dirty = True
 
         glfw.set_window_focus_callback(self.win, on_focus)
 
@@ -644,6 +653,29 @@ class GLView:
         self.bind_input(game, fb)
         last = time.perf_counter()
         last_err_t = -1.0
+        last_recover_t = -1.0
+        # Watchdog: if the main loop ever stalls for >3s (driver/IME deadlock),
+        # dump every thread's stack to stderr so the console shows where it hung.
+        frame_clock = [time.perf_counter(), False]
+
+        def _watchdog() -> None:
+            import sys
+            while not frame_clock[1]:
+                time.sleep(1.0)
+                if time.perf_counter() - frame_clock[0] > 3.0:
+                    try:
+                        import faulthandler
+                        faulthandler.dump_traceback(file=sys.stderr)
+                        sys.stderr.flush()
+                    except Exception:
+                        pass
+                    frame_clock[0] = time.perf_counter()
+
+        try:
+            import threading
+            threading.Thread(target=_watchdog, name="frame-watchdog", daemon=True).start()
+        except Exception:
+            pass
 
         def report_error(now: float) -> None:
             """Print a frame error at most twice a second.
@@ -660,9 +692,14 @@ class GLView:
             traceback.print_exc(file=sys.stderr)
             sys.stderr.flush()
 
-        def recover() -> None:
-            # Drop cached layers so the next frame rebuilds cleanly, and leave
-            # blueprint mode if that is where the failure came from.
+        def recover(now: float) -> None:
+            # Rebuild cached layers at most once a second.  A persistent error
+            # must not thrash build_story/build_ui every frame and make the
+            # window feel frozen even though input is still polled.
+            nonlocal last_recover_t
+            if last_recover_t >= 0.0 and now - last_recover_t < 1.0:
+                return
+            last_recover_t = now
             game.ui_cache = None
             game.ui_key = None
             game.ui_epoch += 1
@@ -681,6 +718,7 @@ class GLView:
             except Exception:
                 report_error(time.perf_counter())
             now = time.perf_counter()
+            frame_clock[0] = now
             dt = now - last
             last = now
             fb = self.fb
@@ -693,13 +731,14 @@ class GLView:
                 self.present(fb)
             except Exception:
                 report_error(now)
-                recover()
+                recover(now)
                 # Keep presenting so the window stays alive instead of freezing
                 # on its last frame after a single bad frame.
                 try:
                     self.present(fb)
                 except Exception:
                     pass
+        frame_clock[1] = True
         self.close()
 
     def close(self) -> None:

@@ -704,6 +704,6 @@ def draw_story_dynamic(fb: Framebuffer, game, page: StoryPage, index: int, total
         fb.fill_rect(0, 0, W, H, (6, 5, 14), alpha=1.0 - fade)
 
     # navigation
-    draw_button(fb, *STORY_SKIP, "跳过", hovered=(game.hover_button == "story_skip"), primary=False, scale=2)
+    draw_button(fb, *STORY_SKIP, "跳过", hovered=(game.hover_button == "story_skip"), primary=False, scale=3)
     draw_button(fb, *STORY_NEXT, next_label(mode, index), hovered=(game.hover_button == "story_next"),
-                primary=True, color=accent, scale=2)
+                primary=True, color=accent, scale=3)

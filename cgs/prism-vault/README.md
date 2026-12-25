@@ -13,8 +13,9 @@ python main.py                    # 打开游戏窗口（默认 960x600 或 1280
 python main.py --res 1920x1200    # 以指定预设分辨率启动（固定大小窗口）
 python main.py --fullscreen       # 全屏启动
 python main.py --gl-test          # 无窗口渲染一帧 → OpenGL 回读校验 → 保存 docs/screenshots/gl_live.png
-python -m unittest discover -s tests   # 67 项自动化测试
+python -m unittest discover -s tests   # 71 项自动化测试
 python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的全部截图
+python tools/gen_glyphs.py             # 改动中文文案后重新烘焙 prism/glyphs.dat
 ```
 
 **窗口与分辨率**：逻辑画布固定 1280×800，但所有绘制按所选分辨率**真实重新光栅化**（不是拉伸放大），分辨率越高线条、圆、扫描线、文字越清晰。窗口与帧缓冲 1:1 显示，支持「固定大小」与「全屏」两态，预设档位自动限制在显示器工作区内（不越界）：
@@ -23,7 +24,7 @@ python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的�
 |---|---|---|
 | `960x600` / `1280x800` / `1536x960` / `1920x1200` | 0.75× / 1.0× / 1.2× / 1.5× | 启动用 `--res WxH`；游戏内点「显示设置」按钮选档；`F2` 循环切换，`F11` 或右上角最大化按钮切全屏 |
 
-环境：Python 3.10+、numpy、Pillow、PyOpenGL、glfw；需要支持 OpenGL 3.3 Core 的显卡驱动（已在本机 RTX 4060 / NVIDIA 616.87 上通过 `glGetError=0` 回读验证）。
+环境：Python 3.10+、numpy、Pillow（仅开发与截图工具；游戏运行时不加载）、PyOpenGL、glfw；需要支持 OpenGL 3.3 Core 的显卡驱动（已在本机 RTX 4060 / NVIDIA 616.87 上通过 `glGetError=0` 回读验证）。
 
 ## 怎么玩
 
@@ -31,7 +32,7 @@ python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的�
 
 0. 标题页点“推开那扇门”（或按 `Enter`）→ 阅读四页**序章**（`Space`/点击翻页，`ESC` 跳过）→ 进入第七密室。
 1. **封印一 · 以太核心**：点右侧**晶体** → 按 `D`×4、`S`×2、`E`×3 对齐三轴 → 核心同步。
-2. **封印二 · 光路中继**：点左侧**光球** → 按 `1`、`2`、`3` 把镜子翻成 `/ / \` → 光束命中接收器。
+2. **封印二 · 光路中继**：点左侧**光球** → 按 `1`、`2`、`3` 各两次把镜子每次旋转 45°（四档角度）转至 `/ / \` → 光束命中接收器。
 3. **封印三 · 棱镜柱**：点房间中央**八棱柱** → 把三枚棱镜环转到墙上符文横幅的颜色顺序（青 / 琥珀 / 米白）→ 棱镜柱校准。
 4. **三封印全部完成**后，等**传送门**充能展开并点击它 → 观看三页**尾声** → 通关总结页《灯还亮着》。
 
@@ -46,7 +47,7 @@ python tools/make_screenshots.py       # 重新生成 docs/screenshots/ 下的�
 | `F2` / `F11` | 循环切换预设分辨率（全屏下按 `F2` 退回窗口并切档）/ 全屏 ↔ 固定窗口切换（请求在帧边界统一执行；游戏窗口自动保持输入法英文模式，防中文 IME 吞键） |
 | `R` | 重开本局 |
 | 核心弹窗 | `A/D` 偏航、`W/S` 俯仰、`Q/E` 翻滚（每步 15°） |
-| 光路弹窗 | `1` `2` `3` 翻转镜面 A/B/C |
+| 光路弹窗 | `1` `2` `3` 或点击镜面：每次顺时针旋转 45°（四档 `\` `|` `/` `—`，每面需旋转 2 次） |
 | 棱镜柱弹窗 | `1` `2` `3` 或点击色环旋转上/中/下环（青→琥珀→米白→珊瑚循环），目标对应墙上横幅 青/琥珀/米白（参考解法：`1`×3、`2`×2、`3`×2） |
 
 ## 截图
@@ -76,7 +77,8 @@ prism-vault/
 ├── prism/
 │   ├── raster.py            帧缓冲 + 全部 2D 图元与裁剪算法
 │   ├── transform.py         3×3 / 4×4 齐次矩阵、欧拉角、等距投影器
-│   ├── font.py              手写 5×7 点阵 ROM + 中文点阵缓存 + 混排排版
+│   ├── font.py              手写 5×7 点阵 ROM + 离线中文字形图集加载 + 混排排版
+│   ├── glyphs.dat           离线烘焙的 441 字 × 9 字号中文点阵（stdlib 加载，运行时无 Pillow/FreeType）
 │   ├── meshes.py            长方体 / 正棱柱 / 正二十面体、Lambert 着色、画家算法
 │   ├── theme.py             调色板
 │   ├── ui.py                面板、胶囊、按钮、键帽等控件（全部由图元拼出）
@@ -86,10 +88,11 @@ prism-vault/
 │   ├── game.py              状态机（start → intro → playing → ending → won）、三处解谜规则、输入处理
 │   └── glview.py            GLFW 窗口 + GLSL 330 着色器 + 单四边形贴图 + 帧边界显示模式切换
 ├── tools/make_screenshots.py 算法演示板与全部截图的生成脚本
+├── tools/gen_glyphs.py       离线烘焙中文点阵图集（仅开发时使用 Pillow）
 ├── tests/
 │   ├── test_raster.py       18 项：直线/圆/椭圆/填充/裁剪/矩阵/多面体/字库/扫描线范围钳制
 │   ├── test_gameplay.py     37 项：点击按键驱动的完整三封印通关、棱镜柱玩法、序章/尾声导航、镜像枚举、渲染耗时
-│   └── test_font.py         12 项：混排宽度、中文点阵与游程格式、基线对齐、阴影
+│   └── test_font.py         15 项：混排宽度、中文点阵与游程格式、基线对齐、阴影
 └── docs/
     ├── 玩法介绍.md
     └── screenshots/
@@ -120,18 +123,18 @@ prism-vault/
 ## 测试与验证
 
 ```
-Ran 67 tests in ~3.5s — OK
+Ran 71 tests in ~3.3s — OK
 OpenGL: 3.3.0 NVIDIA 621.47 | NVIDIA GeForce RTX 4060 Laptop GPU | GLSL 3.30
 glGetError=0  readback=1280x800  warm_pixels=288940
 ```
 
 - `tests/test_raster.py`：Bresenham 端点/计数/对称性、线宽、两种直线裁剪一致性、Sutherland–Hodgman 面积、中点圆/椭圆、圆盘面积、凹多边形填充、渐变与 alpha、超大坐标多边形扫描范围钳制、2D/3D 矩阵、二十面体拓扑、背面剔除、字库。
-- `tests/test_gameplay.py`：只通过 `on_mouse_down / on_key / update` 公共输入驱动完整三封印流程（标题 → 序章翻页 → 点击物体 → 按键解谜 → 锁定 → 弹窗自动关闭 → 三封印后传送门充能 → 尾声翻页 → 通关总结 → 再玩一次）；棱镜柱三环判定与鼠标/按键操作；序章/尾声跳过、切屏后立即翻页、开始界面连按空格稳定性；标题页显示设置与显式开始按钮；显示模式请求在帧边界统一应用；故事数据完整性与全字号中文字形覆盖；8 种镜面组合枚举；按键锁定与释放事件；各界面渲染耗时（平均远低于 33 ms）。
+- `tests/test_gameplay.py`：只通过 `on_mouse_down / on_key / update` 公共输入驱动完整三封印流程（标题 → 序章翻页 → 点击物体 → 按键解谜 → 锁定 → 弹窗自动关闭 → 三封印后传送门充能 → 尾声翻页 → 通关总结 → 再玩一次）；棱镜柱三环判定与鼠标/按键操作；序章/尾声跳过、切屏后立即翻页、开始界面连按空格稳定性；标题页显示设置与显式开始按钮；显示模式请求在帧边界统一应用；故事数据完整性与全字号中文字形覆盖；64 种四档镜面组合枚举；按键锁定与释放事件；各界面渲染耗时（平均远低于 33 ms）。
 - `tests/test_font.py`：拉丁字宽与原公式逐项一致、中文点阵非空与游程格式、混排宽度、对齐、阴影、字号规则。
 - `python main.py --gl-test`：真实 OpenGL 窗口（隐藏）渲染一帧并回读，校验 `glGetError==0` 且画面非空。
 
 ## 说明
 
-- 拉丁字符完全来自手写点阵 ROM；中文字形在首次使用时从系统黑体/雅黑二值化为点阵缓存（`prism/font.py`），不参与任何布局计算之外的渲染。
+- 拉丁字符完全来自手写点阵 ROM；中文字形由 `tools/gen_glyphs.py` 离线从系统字体烘焙为 1-bit 游程图集 `prism/glyphs.dat`，运行时仅用标准库加载（`prism/font.py`），不加载 Pillow/FreeType，避免原生字体库堆损坏导致翻页卡退。
 - 界面已全部汉化，详见 `docs/玩法介绍.md` 第八节。
 - 序章/尾声每页的静态层（底图、卡片、插画、标题）只光栅化一次并缓存，翻页后只有打字机正文、光标与按钮走动态层；一页的首次合成约 140–230 ms，之后每帧约 5–6 ms。

@@ -150,5 +150,63 @@ class FontTest(unittest.TestCase):
                     self.assertTrue(0 <= ry < h and 0 <= c0 < w and ln > 0 and c0 + ln <= w)
 
 
+    def test_all_story_labels_have_visible_cjk_glyphs(self):
+        """No CJK label — especially the story '继续' / '走进清晨' buttons — may
+        silently rasterize as blank glyphs."""
+        from prism import story as S
+        if font._load_cjk_font(14) is None:
+            self.skipTest("no CJK font installed on this machine")
+        labels = ["继续", "跳过", "踏入密室", "走进清晨", "空格 / 点击 继续   ESC 跳过"]
+        for page in (*S.INTRO_PAGES, *S.ENDING_PAGES):
+            labels.extend([page.kicker, page.title, page.caption, *page.lines])
+        for label in labels:
+            for scale in (2, 3, 5):
+                for ch in label:
+                    if not font.is_wide(ch) or ch.isspace():
+                        continue
+                    g = font._cjk_glyph(ch, font.cjk_pixel_size(scale))
+                    self.assertIsNotNone(g, f"blank ideograph {ch!r} in {label!r} @ scale {scale}")
+                    self.assertTrue(g[2], f"empty runs for {ch!r} in {label!r} @ scale {scale}")
+
+    def test_draw_text_never_leaves_blank_label_on_glyph_failure(self):
+        """Simulate a corrupted/empty glyph cache or a rasterizer exception:
+        labels must still paint visible pixels and never abort the frame."""
+        from prism.raster import Framebuffer
+        orig = font._cjk_glyph
+        try:
+            for mode in ("empty", "raise"):
+                def broken(ch, size, _mode=mode):
+                    if _mode == "raise":
+                        raise RuntimeError("simulated glyph failure")
+                    if ch in ("继", "续"):
+                        return (size + 2, size + 2, ())
+                    return orig(ch, size)
+                font._cjk_glyph = broken
+                fb = Framebuffer(320, 80, (0, 0, 0), scale=1.0)
+                font.draw_text(fb, 20, 20, "继续", (255, 255, 255), scale=2)
+                lit = int((fb.px[:, :, 0] > 100).sum())
+                self.assertGreater(lit, 20, f"blank label for broken glyph cache mode={mode}")
+        finally:
+            font._cjk_glyph = orig
+
+
+    def test_gameplay_font_needs_no_pillow(self):
+        """Gameplay glyph rendering must never import Pillow / FreeType."""
+        from prism.raster import Framebuffer
+        old_pil = sys.modules.get("PIL")
+        sys.modules["PIL"] = None
+        try:
+            font._cjk_glyph.cache_clear()
+            fb = Framebuffer(320, 80, (0, 0, 0), scale=1.0)
+            font.draw_text(fb, 20, 20, "继续", (255, 255, 255), scale=2)
+            self.assertGreater(int((fb.px[:, :, 0] > 100).sum()), 40)
+        finally:
+            if old_pil is None:
+                sys.modules.pop("PIL", None)
+            else:
+                sys.modules["PIL"] = old_pil
+            font._cjk_glyph.cache_clear()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

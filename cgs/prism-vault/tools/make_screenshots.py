@@ -259,8 +259,10 @@ def make_game_shots() -> None:
     _advance(game, 0.15)
     shot("06_relay.png")
     for key in (glfw.KEY_1, glfw.KEY_2, glfw.KEY_3):
-        _press(game, key)
-        _advance(game, 0.05)
+        # Four 45-degree angles: each mirror needs two rotations from the start.
+        for _ in range(2):
+            _press(game, key)
+            _advance(game, 0.05)
     _advance(game, 0.12)
     shot("07_relay_solved.png")
     _advance(game, 1.8)

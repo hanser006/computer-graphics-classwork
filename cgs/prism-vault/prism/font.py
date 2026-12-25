@@ -102,7 +102,13 @@ def has_glyph(ch: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# CJK bitmap cache (system font -> 1-bit glyph runs -> pixel rectangles)
+# CJK bitmap atlas (pre-rasterized offline by tools/gen_glyphs.py)
+#
+# Rendering Chinese glyphs through Pillow/FreeType at runtime caused intermittent
+# native heap corruption (0xc0000005 in _imagingft.pyd / ntdll) when turning
+# story pages or drawing buttons.  The atlas ships all used wide characters at
+# every runtime size as 1-bit run tables, so gameplay uses only the stdlib and
+# never loads Pillow or FreeType into the process.
 # ---------------------------------------------------------------------------
 _SMALL_CJK_FONTS = (
     "C:/Windows/Fonts/simhei.ttf",
@@ -123,8 +129,28 @@ _BIG_CJK_FONTS = (
 # Punctuation below U+2E80 that is still typeset as a full-width CJK cell.
 _WIDE_PUNCT = set("·—…‘’“”→←↑↓×√•、。，：；！？（）《》「」【】")
 
-_font_cache: dict[tuple[str, int], object] = {}
-_cjk_path: dict[str, str | None] = {}
+_ATLAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "glyphs.dat")
+_GLYPHS: dict[tuple[str, int], tuple[int, int, tuple]] = {}
+_REF_TOP: dict[int, int] = {}
+
+
+def _load_atlas() -> bool:
+    global _GLYPHS, _REF_TOP
+    if _GLYPHS:
+        return True
+    try:
+        import marshal
+        import zlib
+        with open(_ATLAS_PATH, "rb") as f:
+            data = marshal.loads(zlib.decompress(f.read()))
+        _GLYPHS = data["glyphs"]
+        _REF_TOP = data["ref_top"]
+        return bool(_GLYPHS)
+    except Exception:
+        return False
+
+
+_load_atlas()
 
 
 def is_wide(ch: str) -> bool:
@@ -139,82 +165,31 @@ def cjk_pixel_size(scale: int) -> int:
 
 
 def _load_cjk_font(size: int):
-    key = "big" if size > 16 else "small"
-    if key not in _cjk_path:
-        found = None
-        for p in (_BIG_CJK_FONTS if key == "big" else _SMALL_CJK_FONTS):
-            if os.path.exists(p):
-                found = p
-                break
-        _cjk_path[key] = found
-    path = _cjk_path[key]
-    if path is None:
-        return None
-    fkey = (path, size)
-    if fkey not in _font_cache:
-        try:
-            from PIL import ImageFont
-            _font_cache[fkey] = ImageFont.truetype(path, size)
-        except Exception:
-            _font_cache[fkey] = None
-    return _font_cache[fkey]
+    """Compatibility check used by tests: True when the offline atlas is loaded."""
+    return True if _load_atlas() else None
 
 
 @lru_cache(maxsize=64)
 def _cjk_ref_top(size: int) -> int:
     """Ink top of a full-height CJK ideograph in the shared em box."""
-    font = _load_cjk_font(size)
-    if font is None:
-        return 0
-    try:
-        return int(font.getbbox("国")[1])
-    except Exception:
-        return 0
+    _load_atlas()
+    return int(_REF_TOP.get(size, 0))
 
 
 @lru_cache(maxsize=4096)
 def _cjk_glyph(ch: str, size: int):
-    """Rasterize one CJK glyph inside a shared em box: (box_w, box_h, runs).
+    """Look up one pre-rasterized CJK glyph: (box_w, box_h, runs).
 
-    Unlike cropping to the ink box, drawing every glyph at a common origin
-    preserves the font's native vertical placement — punctuation such as
-    ``，`` and ``。`` therefore sits on the baseline instead of floating in the
-    middle of the line.  runs are (row, start_col, length) relative to the em
-    box top-left, so all glyphs share one baseline.
+    Glyphs are drawn inside a shared em box to preserve native vertical
+    placement (punctuation sits on the baseline).  runs are (row, start_col,
+    length) relative to the em box top-left; unknown ideographs degrade to '?'.
     """
-    font = _load_cjk_font(size)
-    if font is None:
-        return None
-    # Box must cover the full descender: at large sizes the ink reaches
-    # ~1.22 * size, so size + 10 would clip the bottom of big titles.
+    _load_atlas()
+    g = _GLYPHS.get((ch, size))
+    if g is not None:
+        return g
     W, H = size + max(2, size // 10), int(round(size * 1.32)) + 2
-    try:
-        from PIL import Image, ImageDraw
-        img = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(img).text((0, 0), ch, font=font, fill=255)
-        # Read the raw luminance bytes instead of a PixelAccess: tobytes() is a
-        # plain immutable bytes object, so no Pillow accessor can ever come back
-        # in an unexpected shape and break the glyph cache mid-frame.
-        data = img.tobytes()
-    except Exception:
-        return None
-    if len(data) != W * H:
-        return None
-    runs: list[tuple[int, int, int]] = []
-    for ry in range(H):
-        row = ry * W
-        col = 0
-        while col < W:
-            if data[row + col] >= 110:
-                start = col
-                while col < W and data[row + col] >= 110:
-                    col += 1
-                runs.append((ry, start, col - start))
-            else:
-                col += 1
-    if not runs:
-        return (W, H, ())
-    return (W, H, tuple(runs))
+    return None if ord(ch) >= 0x4E00 else (W, H, ())
 
 
 @lru_cache(maxsize=2048)
@@ -299,7 +274,10 @@ def draw_text(
     # Work in physical pixels so glyphs stay sharp at higher render scales.
     scale = max(1, int(round(scale * s)))
     spacing = max(1, int(round(spacing * s)))
-    cells, total_w, csize = _layout(text, scale, spacing)
+    try:
+        cells, total_w, csize = _layout(text, scale, spacing)
+    except Exception:
+        return int(round(x * s))
     x0 = float(x) * s
     if align == "center":
         x0 -= total_w / 2.0
@@ -331,8 +309,22 @@ def draw_text(
                     for ry, c0, ln in _glyph_runs(ch, scale):
                         fb._fill_rect(gx + c0 * scale, oy + ry * scale, ln * scale, scale, col, a)
             else:
-                g = _cjk_glyph(ch, csize)
+                try:
+                    g = _cjk_glyph(ch, csize)
+                except Exception:
+                    g = None
                 if not g or not g[2]:
+                    # Never leave a blank hole (e.g. a button label); fall back
+                    # to a visible '?' ROM glyph for ideographs.
+                    if ord(ch) >= 0x4E00:
+                        for ry, c0, ln in _glyph_runs("?", scale):
+                            y0 = oy + ry * scale
+                            rx0 = gx + c0 * scale
+                            if opaque:
+                                if 0 <= y0 and y0 + scale <= fh and 0 <= rx0 and rx0 + ln * scale <= fw:
+                                    px_arr[y0:y0 + scale, rx0:rx0 + ln * scale] = col
+                            else:
+                                fb._fill_rect(rx0, y0, ln * scale, scale, col, a)
                     continue
                 # Align the ideograph ink top to oy; punctuation keeps its
                 # native low position on the shared baseline.
@@ -351,11 +343,19 @@ def draw_text(
                     for ry, c0, ln in g[2]:
                         fb._fill_rect(gx + c0, top + ry, ln, 1, col, a)
 
-    if shadow is not None:
-        off = shadow_off if shadow_off is not None else (scale, scale)
-        ox, oy = (int(round(off[0] * s)), int(round(off[1] * s)))
-        paint(ix + ox, iy + oy, shadow, alpha)
-    paint(ix, iy, color, alpha)
+    try:
+        if shadow is not None:
+            off = shadow_off if shadow_off is not None else (scale, scale)
+            ox, oy = (int(round(off[0] * s)), int(round(off[1] * s)))
+            paint(ix + ox, iy + oy, shadow, alpha)
+        paint(ix, iy, color, alpha)
+    except Exception:
+        # Last-resort guard: a single bad glyph must never abort the caller's
+        # frame (which would leave buttons half-drawn and freeze the UI).
+        try:
+            fb.fill_rect(ix, iy, max(8, total_w), max(8, csize), color)
+        except Exception:
+            pass
     return int(round((x0 + total_w) / s))
 
 

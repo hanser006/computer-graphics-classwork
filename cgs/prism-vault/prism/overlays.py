@@ -72,6 +72,11 @@ RELAY_GRID = (160, 176, 64, 8, 7)  # x0, y0, cell, cols, rows
 MIRROR_CELLS = [(2, 5), (2, 1), (5, 1)]
 MIRROR_NAMES = "ABC"
 SOLUTION = ["/", "/", "\\"]
+# Four mirror angles, rotated 45 degrees clockwise per click/key:
+#   \ (45°) -> | (90°) -> / (135°) -> — (180°) -> \
+# Initial mirrors are exactly two steps away from the solution, so every
+# mirror requires two rotations instead of a single flip.
+MIRROR_ORIENTS = ("\\", "|", "/", "—")
 SOURCE_CELL = (0, 5)
 RECEIVER_CELL = (5, 6)
 BLOCK_CELLS = [(1, 2), (3, 4), (6, 3)]
@@ -484,10 +489,10 @@ def _draw_mirror(fb: Framebuffer, index: int, orient: str, hovered: bool, hint_f
     fb.circle(cx, cy, 22, (42, 62, 102), 1)
     if flash > 0:
         fb.circle(cx, cy, 28 + (1.0 - flash) * 28, T.CYAN_BRIGHT, 2)
-    angle = 0.0 if orient == "\\" else 90.0
+    angle = {"\\": 45.0, "|": 90.0, "/": 135.0, "—": 180.0}.get(orient, 45.0)
     m = m3_mul(m3_translate(cx, cy), m3_rotate(angle))
-    p0 = apply3(m, (-18.0, -18.0))
-    p1 = apply3(m, (18.0, 18.0))
+    p0 = apply3(m, (-24.0, 0.0))
+    p1 = apply3(m, (24.0, 0.0))
     glow_col = (138, 104, 46) if hovered else (28, 104, 130)
     fb.line(p0[0], p0[1], p1[0], p1[1], glow_col, 10, caps=True)
     fb.line(p0[0], p0[1], p1[0], p1[1], T.CREAM_LIGHT, 5, caps=True)
@@ -538,7 +543,7 @@ def build_relay(fb: Framebuffer, game) -> None:
     px, py, pw, ph = RELAY_PANEL
     draw_panel(fb, px, py, pw, ph, fill=T.PANEL, border=T.CYAN, cut=20, alpha=0.96)
     draw_text(fb, 150, 96, "封印二 // 光路中继", T.WHITE, scale=4)
-    draw_text(fb, 150, 134, "翻转镜面，把光束引导到接收器中", T.MUTED, scale=2)
+    draw_text(fb, 150, 134, "旋转镜面（每次 45 度），把光束引导到接收器中", T.MUTED, scale=2)
     fb.line(150, 160, 1130, 160, T.CYAN_DIM, 1, caps=False)
 
     gx0, gy0, cell, cols, rows = RELAY_GRID
@@ -575,32 +580,33 @@ def build_relay(fb: Framebuffer, game) -> None:
     tx = 724
     draw_text(fb, tx, iy + 16, "镜面阵列", T.CYAN, scale=2)
     fb.line(tx, iy + 38, ix + iw - 24, iy + 38, (44, 62, 100), 1, caps=False)
-    draw_text(fb, tx, iy + 52, "点击镜面即可翻转", T.WHITE, scale=2)
+    draw_text(fb, tx, iy + 52, "点击镜面旋转 45 度", T.WHITE, scale=2)
     draw_text(fb, tx, iy + 74, "或按对应数字键", T.MUTED, scale=2)
     for i in range(3):
         ry = iy + 112 + i * 38
         draw_keycap(fb, tx, ry, str(i + 1), scale=2, color=T.CYAN)
         draw_text(fb, tx + 40, ry + 6, "镜面 " + MIRROR_NAMES[i], T.WHITE, scale=2)
     fb.line(tx, iy + 236, ix + iw - 24, iy + 236, (44, 62, 100), 1, caps=False)
-    draw_text(fb, tx, iy + 248, " /  右→上  上→右  左→下  下→左", T.CYAN_SOFT, scale=2)
-    draw_text(fb, tx, iy + 272, " \\  右→下  下→右  左→上  上→左", T.AMBER, scale=2)
-    fb.line(tx, iy + 300, ix + iw - 24, iy + 300, (44, 62, 100), 1, caps=False)
-    draw_text(fb, tx, iy + 308, "光束状态", T.CYAN_SOFT, scale=2)
-    draw_text(fb, tx, iy + 386, "光束越界即裁剪 // COHEN-SUTHERLAND", T.DIM, scale=2)
-    draw_text(fb, tx, iy + 412, "网格 8X7 // 3 镜面 // 3 障碍", T.DIM, scale=2)
+    draw_text(fb, tx, iy + 246, " /  右→上  上→右  左→下  下→左", T.CYAN_SOFT, scale=2)
+    draw_text(fb, tx, iy + 268, " \\  右→下  下→右  左→上  上→左", T.AMBER, scale=2)
+    draw_text(fb, tx, iy + 290, " |  右→左  左→右   —  上→下  下→上", T.MUTED, scale=2)
+    fb.line(tx, iy + 318, ix + iw - 24, iy + 318, (44, 62, 100), 1, caps=False)
+    draw_text(fb, tx, iy + 326, "光束状态", T.CYAN_SOFT, scale=2)
+    draw_text(fb, tx, iy + 404, "光束越界即裁剪 // COHEN-SUTHERLAND", T.DIM, scale=2)
+    draw_text(fb, tx, iy + 430, "网格 8X7 // 3 镜面 // 3 障碍", T.DIM, scale=2)
 
     y = 660
     x = 160
     for label in ("1", "2", "3"):
         x += draw_keycap(fb, x, y, label, scale=2, color=T.CREAM) + 5
-    draw_text(fb, x + 4, y + 6, "翻转镜面", T.MUTED, scale=2)
+    draw_text(fb, x + 4, y + 6, "旋转镜面 45°", T.MUTED, scale=2)
     x = 440
     x += draw_keycap(fb, x, y, "ESC", scale=2, color=T.CREAM) + 6
     draw_text(fb, x, y + 6, "返回", T.MUTED, scale=2)
     x = 590
     x += draw_keycap(fb, x, y, "H", scale=2, color=T.CREAM) + 6
     draw_text(fb, x, y + 6, "提示", T.MUTED, scale=2)
-    draw_text(fb, 1130, y + 6, "点击镜面可旋转 90 度", T.DIM, scale=2, align="right")
+    draw_text(fb, 1130, y + 6, "每面镜需旋转 2 次", T.DIM, scale=2, align="right")
 
 
 def draw_relay_dynamic(fb: Framebuffer, game) -> None:
@@ -647,7 +653,7 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
         needs = (orient != SOLUTION[i])
         draw_text(fb, tx + 196, ry + 2, orient, T.AMBER if (game.hint and needs and not solved) else T.CYAN_BRIGHT, scale=3)
         if game.hint and not solved:
-            draw_text(fb, tx + 246, ry + 6, "翻转" if needs else "已对", T.AMBER if needs else T.GREEN, scale=2)
+            draw_text(fb, tx + 246, ry + 6, "旋转" if needs else "已对", T.AMBER if needs else T.GREEN, scale=2)
 
     trace = game.relay["trace"] or {"status": "routing", "bounces": 0, "clips": 0}
     status = trace["status"]
@@ -661,8 +667,8 @@ def draw_relay_dynamic(fb: Framebuffer, game) -> None:
         st_txt, st_col = "光束逸出网格", T.AMBER
     else:
         st_txt, st_col = "正在追踪……", T.CYAN
-    draw_text(fb, tx, iy + 330, st_txt, st_col, scale=2)
-    draw_text(fb, tx, iy + 358, f"反射 {trace.get('bounces', 0)}   裁剪 {trace.get('clips', 0)}   翻转 {game.relay['flips']}", T.CREAM, scale=2)
+    draw_text(fb, tx, iy + 348, st_txt, st_col, scale=2)
+    draw_text(fb, tx, iy + 376, f"反射 {trace.get('bounces', 0)}   裁剪 {trace.get('clips', 0)}   旋转 {game.relay['flips']}", T.CREAM, scale=2)
 
     draw_button(fb, *RELAY_BACK, "返回", hovered=(game.hover_button == "relay_back"), primary=False, scale=2)
 

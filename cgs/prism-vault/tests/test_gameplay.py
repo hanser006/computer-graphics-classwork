@@ -75,7 +75,9 @@ class GameplayTest(unittest.TestCase):
         self.click(*self.world_point("relay"))
         self.assertEqual(self.game.state, "relay")
         for i, key in enumerate((glfw.KEY_1, glfw.KEY_2, glfw.KEY_3)):
-            if self.game.relay["mirrors"][i] != O.SOLUTION[i]:
+            steps = (MIRROR_CHARS.index(O.SOLUTION[i])
+                     - MIRROR_CHARS.index(self.game.relay["mirrors"][i])) % len(MIRROR_CHARS)
+            for _ in range(steps):
                 self.press(key)
         self.assertTrue(self.game.seals["relay"])
 
@@ -230,26 +232,40 @@ class GameplayTest(unittest.TestCase):
         self.assertAlmostEqual(g.core["yaw"], 60.0)
         self.assertTrue(g.seals["core"])
 
-    def test_relay_mirror_click_and_key_flip(self):
+    def test_relay_mirror_rotates_45_degrees(self):
+        """Every mirror has four angles and needs two rotations from the start."""
         g = self.game
         g.reset_round("playing")
         self.click(*self.world_point("relay"))
         self.assertEqual(g.state, "relay")
+        self.assertEqual(g.relay["mirrors"], ["\\", "\\", "/"])
         mx, my = O.mirror_center(0)
-        self.click(mx, my)
+        self.click(mx, my)                       # \ -> | (45 degrees)
+        self.assertEqual(g.relay["mirrors"], ["|", "\\", "/"])
+        self.assertFalse(g.seals["relay"])
+        self.press(glfw.KEY_1)                   # | -> / (90 degrees total)
         self.assertEqual(g.relay["mirrors"], ["/", "\\", "/"])
-        self.press(glfw.KEY_2)
-        self.assertEqual(g.relay["mirrors"], ["/", "/", "/"])
         self.assertFalse(g.seals["relay"])
         self.assertEqual(g.relay["trace"]["status"], "exit")
-        self.press(glfw.KEY_3)
+        for _ in range(2):
+            self.press(glfw.KEY_2)               # \ -> | -> /
+        self.assertEqual(g.relay["mirrors"], ["/", "/", "/"])
+        self.assertFalse(g.seals["relay"])
+        for _ in range(2):
+            self.press(glfw.KEY_3)               # / -> — -> \
         self.assertEqual(g.relay["mirrors"], ["/", "/", "\\"])
         self.assertTrue(g.seals["relay"])
-        # once solved, flips are ignored
+        # once solved, rotations are ignored
         self.click(mx, my)
         self.press(glfw.KEY_1)
         self.assertEqual(g.relay["mirrors"], ["/", "/", "\\"])
-        self.assertEqual(g.stats["mirror_flips"], 3)
+        self.assertEqual(g.stats["mirror_flips"], 6)
+        # a single rotation on any start mirror cannot solve the puzzle
+        for i in range(3):
+            g.reset_round("playing")
+            g._open_relay()
+            g.toggle_mirror(i)
+            self.assertFalse(g.seals["relay"])
 
     def test_relay_back_button_and_escape(self):
         g = self.game
@@ -658,7 +674,7 @@ class GameplayTest(unittest.TestCase):
             g.on_key(key, P)
             self.assertAlmostEqual((g.core[axis] - before) % 360.0,
                                    (sign * CORE_STEP) % 360.0, places=4)
-        # Relay modal: 1/2/3 and numpad 1/2/3 toggle mirrors 0/1/2
+        # Relay modal: 1/2/3 and numpad 1/2/3 rotate mirrors 0/1/2 by 45 degrees
         g.reset_round("playing")
         g._open_relay()
         for k, idx in ((glfw.KEY_1, 0), (glfw.KEY_2, 1), (glfw.KEY_3, 2),
@@ -666,9 +682,11 @@ class GameplayTest(unittest.TestCase):
             before = tuple(g.relay["mirrors"])
             g.on_key(k, P)
             after = tuple(g.relay["mirrors"])
-            self.assertNotEqual(before[idx], after[idx], f"relay key {k} did not flip mirror {idx}")
+            want = MIRROR_CHARS[(MIRROR_CHARS.index(before[idx]) + 1) % len(MIRROR_CHARS)]
+            self.assertEqual(after[idx], want, f"relay key {k} did not rotate mirror {idx}")
             self.assertEqual(before[:idx] + before[idx + 1:], after[:idx] + after[idx + 1:])
-            g.on_key(k, P)   # toggle back
+            for _ in range(len(MIRROR_CHARS) - 1):   # full turn returns to start
+                g.on_key(k, P)
             self.assertEqual(tuple(g.relay["mirrors"]), before)
         # Pillar modal: 1/2/3 and numpad 1/2/3 spin matching ring only
         g.reset_round("playing")
@@ -739,7 +757,7 @@ class GameplayTest(unittest.TestCase):
 
     # ---------------------------------------------------------------- puzzle maths
     def test_relay_solvability_enumeration(self):
-        """Brute force all 8 mirror layouts and record what each one does."""
+        """Brute force all 64 four-angle mirror layouts: unique solution, clipped rays."""
         g = self.game
         results = {}
         for combo in itertools.product(MIRROR_CHARS, repeat=3):
@@ -753,11 +771,7 @@ class GameplayTest(unittest.TestCase):
                 self.assertLessEqual(max(sx0, sx1), x1 + 0.01)
                 self.assertGreaterEqual(min(sy0, sy1), y0 - 0.01)
                 self.assertLessEqual(max(sy0, sy1), y1 + 0.01)
-        expected = {
-            "\\\\\\": ("exit", 1), "\\\\/": ("exit", 1), "\\/\\": ("exit", 1), "\\//": ("exit", 1),
-            "/\\\\": ("exit", 2), "/\\/": ("exit", 2), "//\\": ("solved", 3), "///": ("exit", 3),
-        }
-        self.assertEqual(results, expected)
+        self.assertEqual(len(results), 64)
         solved = [k for k, v in results.items() if v[0] == "solved"]
         self.assertEqual(solved, ["".join(O.SOLUTION)])
         # every failed layout leaks its clipped ray out of the grid
@@ -834,7 +848,10 @@ class GameplayTest(unittest.TestCase):
         shot("relay_warm")
         self.press(glfw.KEY_1)
         shot("relay_flip")
+        self.press(glfw.KEY_1)
         self.press(glfw.KEY_2)
+        self.press(glfw.KEY_2)
+        self.press(glfw.KEY_3)
         self.press(glfw.KEY_3)
         self.advance(0.05)
         shot("relay_solved")
@@ -883,6 +900,33 @@ class GameplayTest(unittest.TestCase):
         # many distinct colours => real shading, not a flat fill
         uniq = len(set(map(tuple, arr[::8, ::8].reshape(-1, 3).tolist())))
         self.assertGreater(uniq, 60)
+
+
+    def test_dynamic_overlay_error_keeps_last_complete_frame(self):
+        """A mid-frame exception in draw_core_dynamic must not leave a half-drawn
+        modal (missing amber wireframe, dial needle or back button) on screen."""
+        from prism import overlays as O
+        g = self.game
+        g.reset_round("playing")
+        g._open_core()
+        g.render(self.fb)
+        good = self.fb.px.copy()
+        original = O.draw_core_dynamic
+        try:
+            def broken(fb, game):
+                # Simulate a crash right after drawing the solid crystal, as in
+                # the user's screenshot: target ghost + dials + back button lost.
+                original(fb, game)
+                raise RuntimeError("simulated mid-frame failure")
+
+            O.draw_core_dynamic = broken
+            with self.assertRaises(RuntimeError):
+                g.render(self.fb)
+            self.assertTrue((self.fb.px == good).all(), "frame must stay complete on error")
+        finally:
+            O.draw_core_dynamic = original
+        g.render(self.fb)
+        self.assertTrue((self.fb.px == good).all(), "next frame must recover cleanly")
 
 
 if __name__ == "__main__":

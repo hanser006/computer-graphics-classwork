@@ -11,7 +11,7 @@ from . import story as S
 from . import theme as T
 from .overlays import (
     CORE_BACK, HELP_BTN, HELP_CLOSE, PILL_RECTS, RELAY_BACK, RELAY_GRID, MIRROR_CELLS,
-    SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
+    MIRROR_ORIENTS, SOLUTION, SOURCE_CELL, RECEIVER_CELL, BLOCK_CELLS, START_BTN, WIN_AGAIN, WIN_TITLE,
     SETTINGS_BTN, SETTINGS_CLOSE, SETTINGS_FS_BTN, RES_BUTTONS, START_SETTINGS_BTN,
     PILLAR_BACK, PILLAR_RINGS, PILLAR_TARGET,
     cell_center, grid_rect, mirror_center, point_in_circle, point_in_rect,
@@ -25,7 +25,7 @@ CORE_LOCK_TIME = 1.15
 RELAY_CLOSE_TIME = 1.6
 PILLAR_CLOSE_TIME = 1.0
 PILLAR_START = (1, 3, 0)            # initial rune indices, top / middle / bottom
-MIRROR_CHARS = ("\\", "/")
+MIRROR_CHARS = MIRROR_ORIENTS   # four 45-degree steps: \ -> | -> / -> —
 DIRS = {"R": (1, 0), "D": (0, 1), "L": (-1, 0), "U": (0, -1)}
 
 
@@ -36,7 +36,15 @@ def _axis_err(cur: float, tgt: float) -> float:
 def reflect_dir(orient: str, d: str) -> str:
     if orient == "/":
         return {"R": "U", "U": "R", "L": "D", "D": "L"}[d]
-    return {"R": "D", "D": "R", "L": "U", "U": "L"}[d]
+    if orient == "\\":
+        return {"R": "D", "D": "R", "L": "U", "U": "L"}[d]
+    if orient == "|":
+        # Vertical mirror: retroreflect an east/west ray; a north/south ray runs parallel.
+        return {"R": "L", "L": "R", "U": "U", "D": "D"}[d]
+    if orient == "—":
+        # Horizontal mirror: retroreflect a north/south ray; east/west runs parallel.
+        return {"U": "D", "D": "U", "R": "R", "L": "L"}[d]
+    return d
 
 
 class Game:
@@ -49,6 +57,7 @@ class Game:
         self.mouse = (640.0, 400.0)
         self.should_quit = False
         self.confetti_rng = random.Random(7)
+        self._scratch: Framebuffer | None = None
         self.reset_round("start")
 
     # ------------------------------------------------------------------ state
@@ -247,10 +256,12 @@ class Game:
         return trace
 
     def toggle_mirror(self, index: int) -> None:
+        """Rotate one mirror 45 degrees clockwise (four angles per full turn)."""
         if self.seals["relay"] or not (0 <= index < 3):
             return
         cur = self.relay["mirrors"][index]
-        self.relay["mirrors"][index] = "/" if cur == "\\" else "\\"
+        step = MIRROR_CHARS.index(cur) if cur in MIRROR_CHARS else 0
+        self.relay["mirrors"][index] = MIRROR_CHARS[(step + 1) % len(MIRROR_CHARS)]
         self.relay["flash"][index] = 1.0
         self.relay["flips"] += 1
         self.stats["mirror_flips"] += 1
@@ -753,23 +764,32 @@ class Game:
         self.ui_cache = cache
         self.ui_key = key
 
+    def _scratch_fb(self, fb: Framebuffer) -> Framebuffer:
+        """Scratch framebuffer for transactional dynamic-overlay rendering."""
+        if self._scratch is None or self._scratch.w != fb.w or self._scratch.h != fb.h:
+            self._scratch = Framebuffer(O.W, O.H, scale=fb.scale)
+        return self._scratch
+
     def render(self, fb: Framebuffer) -> None:
-        if self.state in ("intro", "ending"):
+        if self.state in ("intro", "ending", "start", "core", "relay", "pillar", "help", "won", "settings"):
             self._ensure_ui_cache()
-            fb.copy_from(self.ui_cache)
-            pages = self._story_pages()
-            idx = min(self.story_page, len(pages) - 1)
-            S.draw_story_dynamic(fb, self, pages[idx], idx, len(pages), self.state)
-            return
-        if self.state in ("start", "core", "relay", "pillar", "help", "won", "settings"):
-            self._ensure_ui_cache()
-            fb.copy_from(self.ui_cache)
-            dynamic = {
-                "start": O.draw_start_dynamic, "core": O.draw_core_dynamic, "relay": O.draw_relay_dynamic,
-                "pillar": O.draw_pillar_dynamic,
-                "help": O.draw_help_dynamic, "won": O.draw_win_dynamic, "settings": O.draw_settings_dynamic,
-            }[self.state]
-            dynamic(fb, self)
+            # Render dynamic elements into a scratch frame first.  A single
+            # failing glyph/primitive must never leave a half-drawn modal
+            # (missing amber wireframe, dial needle or button label) on screen.
+            work = self._scratch_fb(fb)
+            work.copy_from(self.ui_cache)
+            if self.state in ("intro", "ending"):
+                pages = self._story_pages()
+                idx = min(self.story_page, len(pages) - 1)
+                S.draw_story_dynamic(work, self, pages[idx], idx, len(pages), self.state)
+            else:
+                dynamic = {
+                    "start": O.draw_start_dynamic, "core": O.draw_core_dynamic, "relay": O.draw_relay_dynamic,
+                    "pillar": O.draw_pillar_dynamic,
+                    "help": O.draw_help_dynamic, "won": O.draw_win_dynamic, "settings": O.draw_settings_dynamic,
+                }[self.state]
+                dynamic(work, self)
+            fb.copy_from(work)
             return
         if self.room is not None:
             self.room.render(fb, self)
