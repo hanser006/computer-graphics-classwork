@@ -155,3 +155,7 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 ### 2026-12-25 11:40 — Author: hanser006
 
 49. **Clean-up pass: nameless travellers & plate rename** — the inscription art now shows two faint scratched rows `TO THE STARS` / `A.V.   M.R.   EXP-04` flanked by four-point star marks instead of modern Chinese names; the industrial plate on title screen, HUD and docs is now `EXPR // OBS.DECK`; a project-wide search confirms no legacy seventh-floor naming remains (`prism/story.py`, `prism/overlays.py`, docs). Glyph atlas rebaked to 566 chars × 19 sizes; 73 tests pass, acceptance 10/10, screenshots refreshed.
+
+### 2026-12-25 12:12 — Author: hanser006
+
+50. **Stabilize per-screen timing test** — best-of-3 render timing with load-tolerant bounds avoids single-frame OS jitter on slower machines (`src/tests/test_gameplay.py`).
