@@ -86,7 +86,8 @@ def main(argv=None) -> int:
         import OpenGL  # noqa: F401
     except Exception as exc:  # pragma: no cover - depends on user environment
         print("Missing OpenGL dependencies:", exc)
-        print("Install them with:  python -m pip install -r requirements.txt")
+        print("Run src/play.bat to auto-create a project .venv (Python 3.10+, 3.12 recommended).")
+        print("Manual install:  python -m pip install -r requirements.txt")
         return 1
 
     if args.gl_test:

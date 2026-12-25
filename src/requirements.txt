@@ -1,3 +1,4 @@
+# PRISM VAULT requires Python 3.10+ (3.12 recommended); numpy>=2.0 has no wheels for Python 3.7.
 numpy>=2.0
 Pillow>=10.0
 PyOpenGL>=3.1.7

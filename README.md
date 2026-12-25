@@ -45,7 +45,7 @@ All game source lives in **`src/`** (see [`src/README.md`](src/README.md) for fu
 
 ### Quick Start
 
-Requires Python 3.10+, `numpy`, `PyOpenGL`, `glfw`, and an OpenGL 3.3 Core capable GPU driver (`Pillow` is used only by dev tools and tests; gameplay never loads it).
+Requires Python 3.10+ (3.12 recommended), `numpy`, `PyOpenGL`, `glfw`, and an OpenGL 3.3 Core capable GPU driver (`Pillow` is used only by dev tools and tests; gameplay never loads it). Double-click `src/play.bat`: it auto-creates a project `.venv` via `py -3.12` when system Python lacks dependencies, so you do not depend on the PATH `python` (which may be 3.7/3.14).
 
 ```bash
 cd src
@@ -128,3 +128,8 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 ### 2026-12-25 09:50 — Author: hanser006
 
 37. **Consolidated source under src/** — moved game source, tests, tools and docs from `cgs/prism-vault/` into root `src/`, updated `src/README.md` and all README links/layout docs, removed duplicate `cgs/` tree.
+
+### 2026-12-25 10:46 — Author: hanser006
+
+38. **Cross-machine launcher with .venv bootstrap** — `src/play.bat` creates a project `.venv` via `py -3.12` (3.13/3.11 fallback), installs deps there, rejects Python <3.10, and uses a local `extend` fast path when available (`src/play.bat`, `requirements.txt`, `src/main.py`, `src/README.md`).
+39. **De-flake rescale timing test** — best-of-3 `<1.5s` instead of 0.4s wall-clock threshold on slower machines (`src/tests/test_gameplay.py`).

@@ -9,6 +9,8 @@
 
 ## 快速开始
 
+**推荐直接双击 `play.bat`**：脚本会自动检测依赖；若系统 Python 缺少依赖，会用 `py -3.12`（失败退 `3.13 / 3.11 / py -3`）在本目录创建 `.venv`，把依赖装进虚拟环境再启动，不污染系统 Python，也避免使用 PATH 中可能存在的 Python 3.7 / 3.14。手动运行需要 **Python 3.10+（推荐 3.12）**：
+
 ```bash
 pip install -r requirements.txt
 python main.py                    # 打开游戏窗口（默认 960x600 或 1280x800，Windows 也可双击 play.bat）
