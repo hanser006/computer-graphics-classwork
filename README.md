@@ -28,10 +28,12 @@ This repository collects my Computer Graphics course project: **PRISM VAULT**, a
 
 ### Repository Layout
 
-All game source lives in **`src/`** (see [`src/README.md`](src/README.md) for full Chinese technical documentation and [`src/docs/玩法介绍.md`](src/docs/玩法介绍.md) for the gameplay guide):
+All game source lives in **`src/`** alongside sibling directory **`cgs/`** (see [`src/README.md`](src/README.md) for full Chinese technical documentation and [`src/docs/玩法介绍.md`](src/docs/玩法介绍.md) for the gameplay guide):
 
 ```
 ├── README.md                 # Project overview + Changelog (this file)
+├── cgs/
+│   └── README.md             # Sibling directory index note
 └── src/                      # Project source root
     ├── README.md             # Detailed project documentation (Chinese)
     ├── main.py               # Entry point (game / --gl-test / --windowed)
@@ -128,3 +130,7 @@ Variable resolution, fullscreen and in-game display settings (commit `f0c64de`):
 ### 2026-12-25 09:50 — Author: hanser006
 
 37. **Consolidated source under src/** — moved game source, tests, tools and docs from `cgs/prism-vault/` into root `src/`, updated `src/README.md` and all README links/layout docs, removed duplicate `cgs/` tree.
+
+### 2026-12-25 09:54 — Author: hanser006
+
+38. **Keep src and cgs at the same level** — placed `cgs/README.md` alongside root `src/` again and made `src/play.bat` auto-detect a sibling `cgs/extend` dependency folder (`src/play.bat`, `cgs/README.md`, `README.md`).
